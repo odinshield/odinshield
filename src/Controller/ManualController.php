@@ -51,18 +51,21 @@ class ManualController extends AbstractController
         'app_software_new' => ['slug' => 'inventar', 'anchor' => self::INVENTORY],
         'app_software_show' => ['slug' => 'inventar', 'anchor' => self::INVENTORY],
         'app_software_edit' => ['slug' => 'inventar', 'anchor' => self::INVENTORY],
-        // The successor flow is explained in the FAQ ("Was passiert beim Anlegen einer
-        // Nachfolgerversion?"); _create re-renders the form after a validation error.
-        'app_software_successor_new' => ['slug' => 'faq', 'anchor' => self::FAQ_INVENTORY],
-        'app_software_successor_create' => ['slug' => 'faq', 'anchor' => self::FAQ_INVENTORY],
+        // The successor flow is explained in an FAQ <details>, which manual-details opens on
+        // arrival; _create re-renders the form after a validation error.
+        'app_software_successor_new' => ['slug' => 'faq', 'anchor' => self::FAQ_SUCCESSOR],
+        'app_software_successor_create' => ['slug' => 'faq', 'anchor' => self::FAQ_SUCCESSOR],
         'app_vendor_index' => ['slug' => 'inventar'],
         'app_vendor_new' => ['slug' => 'inventar'],
         'app_vendor_show' => ['slug' => 'inventar'],
         'app_vendor_edit' => ['slug' => 'inventar'],
         'app_user_index' => ['slug' => 'team', 'anchor' => self::TEAM_SETUP],
         'app_audit_index' => ['slug' => 'team', 'anchor' => self::TEAM_AUDIT],
-        'app_import_status' => ['slug' => 'team', 'anchor' => self::TEAM_ADMIN_ISB],
-        'app_legal' => ['slug' => 'team', 'anchor' => self::TEAM_ADMIN_ISB],
+        'app_import_status' => ['slug' => 'faq', 'anchor' => self::FAQ_IMPORT_STATUS],
+        // Reachable for everyone, so not the admin/ISB section of the team chapter (#304).
+        'app_legal' => ['slug' => 'faq', 'anchor' => self::FAQ_LEGAL],
+        // The forced first change has no footer; the page links here itself (#304).
+        'app_change_password' => ['slug' => 'einstellungen', 'anchor' => self::SETTINGS_PASSWORD],
         'app_user_new' => ['slug' => 'team', 'anchor' => self::TEAM_SETUP],
         'app_user_show' => ['slug' => 'team', 'anchor' => self::TEAM_SETUP],
         'app_user_edit' => ['slug' => 'team', 'anchor' => self::TEAM_SETUP],
@@ -80,8 +83,10 @@ class ManualController extends AbstractController
     private const array INVENTORY = ['de' => 'aufbau-ihres-inventars', 'en' => 'building-your-inventory'];
     private const array TEAM_SETUP = ['de' => 'ein-neues-teammitglied-einrichten', 'en' => 'setting-up-a-new-team-member'];
     private const array TEAM_AUDIT = ['de' => 'die-audit-timeline-als-nachweis', 'en' => 'the-audit-timeline-as-evidence'];
-    private const array TEAM_ADMIN_ISB = ['de' => 'was-administrator-und-isb-zusätzlich-sehen', 'en' => 'what-the-administrator-and-the-iso-see-in-addition'];
-    private const array FAQ_INVENTORY = ['de' => 'inventar--software', 'en' => 'inventory--software'];
+    private const array FAQ_SUCCESSOR = ['de' => 'nachfolgerversion', 'en' => 'successor-version'];
+    private const array FAQ_LEGAL = ['de' => 'rechtliches', 'en' => 'legal'];
+    private const array FAQ_IMPORT_STATUS = ['de' => 'importstatus', 'en' => 'import-status'];
+    private const array SETTINGS_PASSWORD = ['de' => 'passwort-sicher-verwalten', 'en' => 'manage-password-securely'];
 
     private const array VALID_SLUGS = [
         'erste-schritte',

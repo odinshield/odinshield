@@ -56,7 +56,8 @@ final class ManualHelpAnchorTest extends AbstractWebTestCase
                 self::assertIsString($fragment, sprintf('%s (%s) must carry an anchor.', $route, $locale));
 
                 $crawler = $this->client->request('GET', '/manual/'.$target['slug']);
-                $ids = $crawler->filter('a.manual-heading-anchor')->each(static fn ($a): string => (string) $a->attr('id'));
+                // Headings, or an FAQ <details> with its own id (opened by manual-details, #304).
+                $ids = $crawler->filter('a.manual-heading-anchor, details[id]')->each(static fn ($a): string => (string) $a->attr('id'));
                 self::assertContains(rawurldecode($fragment), $ids, sprintf('%s (%s): no heading "%s" in chapter "%s".', $route, $locale, rawurldecode($fragment), $target['slug']));
             }
         }

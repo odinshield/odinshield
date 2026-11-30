@@ -43,6 +43,11 @@ parameters:
     # env var that is set but empty falls back to the empty default before `csv` splits it.
     app.http.outbound_allowed_subnets_default: ''
     app.http.outbound_allowed_subnets: '%env(csv:default:app.http.outbound_allowed_subnets_default:OUTBOUND_ALLOWED_SUBNETS)%'
+    # #343: username of the shared public demo account whose own settings are read-only
+    # (App\Security\DemoAccountLock). Empty = no account is locked — the default everywhere
+    # except the demo instance.
+    app.demo.locked_username_default: ''
+    app.demo.locked_username: '%env(default:app.demo.locked_username_default:DEMO_LOCKED_USERNAME)%'
 
 services:
     # default configuration for services in *this* file

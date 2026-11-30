@@ -23,7 +23,7 @@ Vulnerabilities are the heart of OdinShield. In this chapter, you will learn how
     </div>
 </div>
 
-## The Vulnerability Lifecycle
+## The vulnerability lifecycle
 
 Every vulnerability moves through a clearly defined process. Follow this path to keep your IT landscape secure.
 
@@ -58,7 +58,7 @@ Every vulnerability moves through a clearly defined process. Follow this path to
     </div>
 </div>
 
-## Understanding Status: Two Levels
+## Understanding status: two levels
 
 In OdinShield, status exists on **two levels** that answer different questions:
 
@@ -107,7 +107,7 @@ Two effects worth knowing:
 
 Use the occurrence's notes field for the justification – for example "module not compiled in" or "feature disabled on these hosts". That is the actual evidence.
 
-## Choosing Affected Asset Groups: Two Paths
+## Choosing affected asset groups: two paths
 
 Which asset groups you may select depends on whether you specify software. OdinShield switches between the two paths automatically – a hint below the selection field always tells you which one is active.
 
@@ -139,7 +139,7 @@ If someone later changes the inventory – because a product is removed from an 
 
 The label is not an error but a question to you: if the finding was correct at the time and has since been dealt with, leave it standing as evidence. If the assignment was wrong, deselect the asset group in the form.
 
-## Set Responsibilities
+## Set responsibilities
 
 Every vulnerability needs a person responsible for driving the remediation.
 
@@ -148,7 +148,7 @@ Every vulnerability needs a person responsible for driving the remediation.
 - **Auto-Assignment:** If the field is left blank, you will automatically be assigned as the responsible person.
 - **Due date:** The optional date by which remediation should be complete. You enter it in the form and see it in the detail view. OdinShield attaches no automation to it – no status change, no reminder – it is your planning aid for daily prioritisation (see [Tips](tipps)). The vulnerability list does not show the date as a column.
 
-## Understanding Effective Risk
+## Understanding effective risk
 
 OdinShield automatically calculates how urgently action is required. The <strong>effective risk</strong> combines the technical severity of the gap with the criticality of your asset group.
 
@@ -212,7 +212,7 @@ The tab only appears when there is import data for the entry. Purely manual vuln
     </div>
 </details>
 
-## Work Efficiently: Filter & Search
+## Work efficiently: filter & search
 
 Use the list view to focus on what matters most:
 
@@ -247,7 +247,7 @@ Use the list view to focus on what matters most:
     </div>
 </details>
 
-## Bulk Action: Several Vulnerabilities at Once
+## Bulk action: several vulnerabilities at once
 
 > **Prerequisite:** Available to the **ISO** only (4-eyes principle), because the action can also close vulnerabilities.
 
@@ -270,7 +270,7 @@ The chosen target status drives both levels:
 
 Occurrences that are already done (**Resolved**, **Risk Accepted** or **Not Affected**) are left untouched; already-**closed** vulnerabilities are skipped.
 
-## What's Next?
+## What's next
 
 Prepare your data base to be able to precisely assign vulnerabilities:
 

@@ -97,13 +97,8 @@ class DashboardController extends AbstractController
             : null;
 
         // #66: "what is nobody responsible for?" — the one question the tool could not answer,
-        // although responsibility is its organising idea. Shown to ISB and admin only: they are
-        // the roles accountable for coverage across the whole inventory, and they are the ones
-        // who can act on it. A software or asset-group owner sees their own objects anyway and
-        // could not fix a gap outside their scope. Counted globally, not through the access
-        // filter — a gap only half-visible is the same blind spot in a smaller window.
-        // #66: "what is nobody responsible for?" — the one question the tool could not answer,
-        // although responsibility is its organising idea.
+        // although responsibility is its organising idea. Counted globally, not through the
+        // access filter — a gap only half-visible is the same blind spot in a smaller window.
         //
         // ROLE_ISB only (decided 2026-09-11). The ISB owns the coverage statement for the whole
         // inventory, and the role passes every VIEW bypass, so each of the three links opens a

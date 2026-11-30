@@ -195,7 +195,7 @@
     <a href="{{ path('app_dashboard') }}" class="btn btn-outline-secondary">
         {{ 'common.cancel'|trans }}
     </a>
-    <button type="submit" class="btn btn-primary" data-controller="form-submit">
+    <button type="submit" class="btn btn-primary" data-controller="form-submit"{% if form.vars.disabled %} disabled{% endif %}>
         {{ 'settings.save'|trans }}
     </button>
 </div>

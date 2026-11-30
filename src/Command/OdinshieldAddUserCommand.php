@@ -19,6 +19,7 @@ use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -34,10 +35,20 @@ use function Symfony\Component\String\u;
     usages: [
         'odinshield:user:add john John Doe john.doe@example.com s3cr3t!PW',
         'odinshield:user:add john John Doe john.doe@example.com s3cr3t!PW --admin',
+        'odinshield:user:add john John Doe john.doe@example.com --role=ROLE_ISB',
+        'odinshield:user:add john John Doe john.doe@example.com --role=ROLE_ISB --password-stdin < password.txt',
     ],
 )]
 class OdinshieldAddUserCommand extends Command
 {
+    /** Roles that may be granted here; ROLE_USER is implicit (User::getRoles()) and never stored. */
+    private const array ASSIGNABLE_ROLES = [
+        User::ROLE_ADMIN,
+        User::ROLE_ISB,
+        User::ROLE_SOFTWARE_OWNER,
+        User::ROLE_HARDWARE_OWNER,
+    ];
+
     private SymfonyStyle $io;
 
     public function __construct(
@@ -56,8 +67,10 @@ class OdinshieldAddUserCommand extends Command
             ->addArgument('first-name', InputArgument::REQUIRED, 'The first name of the user.')
             ->addArgument('last-name', InputArgument::REQUIRED, 'The last name of the user.')
             ->addArgument('email', InputArgument::REQUIRED, 'The email address of the user.')
-            ->addArgument('password', InputArgument::REQUIRED, 'The plain text password of the user.')
+            ->addArgument('password', InputArgument::OPTIONAL, 'The plain text password of the user. Omit it to be asked (hidden) or use --password-stdin; an argument ends up in the shell history.')
             ->addOption('admin', null, InputOption::VALUE_NONE, 'Grant the user admin role (ROLE_ADMIN).')
+            ->addOption('role', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, \sprintf('Grant a role; repeatable. One of: %s.', implode(', ', self::ASSIGNABLE_ROLES)))
+            ->addOption('password-stdin', null, InputOption::VALUE_NONE, 'Read the password from STDIN (one trailing newline is removed, nothing else).')
             ->addOption('locale', null, InputOption::VALUE_REQUIRED, 'The locale of the user (e.g. de, en).', 'de')
             ->addOption('must-change-password', null, InputOption::VALUE_NONE, 'Require the user to change their password on next login.')
         ;
@@ -80,8 +93,10 @@ class OdinshieldAddUserCommand extends Command
         $email = $input->getArgument('email');
         /** @var string|null $password */
         $password = $input->getArgument('password');
+        // #343: STDIN carries the password, so the wizard must neither ask for it nor read from it.
+        $passwordFromStdin = (bool) $input->getOption('password-stdin');
 
-        if (null !== $username && null !== $firstName && null !== $lastName && null !== $email && null !== $password) {
+        if (null !== $username && null !== $firstName && null !== $lastName && null !== $email && (null !== $password || $passwordFromStdin)) {
             return;
         }
 
@@ -123,7 +138,9 @@ class OdinshieldAddUserCommand extends Command
             $input->setArgument('email', $email);
         }
 
-        if (null !== $password) {
+        if ($passwordFromStdin) {
+            $this->io->text(' > <info>Password</info>: (from STDIN)');
+        } elseif (null !== $password) {
             $this->io->text(' > <info>Password</info>: '.u('*')->repeat(u($password)->width()));
         } else {
             // #239: askHidden() trims the answer, and spaces now count as special characters — a
@@ -149,11 +166,11 @@ class OdinshieldAddUserCommand extends Command
         $lastName = $input->getArgument('last-name');
         /** @var string $email */
         $email = $input->getArgument('email');
-        /** @var string $plainPassword */
-        $plainPassword = $input->getArgument('password');
+        $plainPassword = $this->resolvePassword($input);
         /** @var string|null $locale */
         $locale = $input->getOption('locale');
-        $isAdmin = (bool) $input->getOption('admin');
+        $roles = $this->resolveRoles($input);
+        $isAdmin = \in_array(User::ROLE_ADMIN, $roles, true);
         $mustChangePassword = (bool) $input->getOption('must-change-password');
 
         $this->validateUserData($username, $firstName, $lastName, $plainPassword, $email);
@@ -168,19 +185,18 @@ class OdinshieldAddUserCommand extends Command
         $user->setLocale($locale);
         $user->setMustChangePassword($mustChangePassword);
 
-        if ($isAdmin) {
-            $user->setRoles([User::ROLE_ADMIN]);
-        }
+        $user->setRoles($roles);
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 
         $this->io->success(\sprintf(
-            '%s was successfully created: %s (%s)',
+            '%s was successfully created: %s (%s), roles: %s',
             $isAdmin ? 'Administrator user' : 'User',
             // #140: report the stored (lowercased) name, not the raw input.
             $user->getUserIdentifier(),
             $email,
+            implode(', ', $user->getRoles()),
         ));
 
         $event = $stopwatch->stop('add-user-command');
@@ -195,6 +211,60 @@ class OdinshieldAddUserCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    private function resolvePassword(InputInterface $input): string
+    {
+        /** @var string|null $password */
+        $password = $input->getArgument('password');
+
+        if (!$input->getOption('password-stdin')) {
+            if (null === $password) {
+                throw new RuntimeException('No password given: pass it as argument, run the command interactively or use --password-stdin.');
+            }
+
+            return $password;
+        }
+
+        if (null !== $password) {
+            throw new RuntimeException('Pass the password either as argument or via --password-stdin, not both.');
+        }
+
+        $stream = $input instanceof StreamableInputInterface ? $input->getStream() : null;
+        $read = stream_get_contents($stream ?? \STDIN);
+        if (false === $read) {
+            throw new RuntimeException('Could not read the password from STDIN.');
+        }
+
+        // #239 applies here as well: spaces are part of a passphrase, so only the line ending that
+        // `echo` or a here-string appends is removed — never a general trim().
+        $password = preg_replace('/\r?\n\z/', '', $read) ?? $read;
+        if ('' === $password) {
+            throw new RuntimeException('The password read from STDIN is empty.');
+        }
+
+        return $password;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function resolveRoles(InputInterface $input): array
+    {
+        /** @var list<string> $roles */
+        $roles = $input->getOption('role');
+        if ($input->getOption('admin')) {
+            $roles[] = User::ROLE_ADMIN;
+        }
+
+        $roles = array_values(array_unique(array_map(static fn (string $role): string => strtoupper(trim($role)), $roles)));
+        foreach ($roles as $role) {
+            if (!\in_array($role, self::ASSIGNABLE_ROLES, true)) {
+                throw new RuntimeException(\sprintf('Unknown role "%s". Allowed: %s.', $role, implode(', ', self::ASSIGNABLE_ROLES)));
+            }
+        }
+
+        return $roles;
     }
 
     private function validateUserData(string $username, string $firstName, string $lastName, string $plainPassword, string $email): void

@@ -4,13 +4,13 @@ SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Tips & Best Practices
+# Tips & best practices
 
 Small routines that make your daily life in OdinShield noticeably easier. This chapter collects proven methods for maximum efficiency.
 
 <div class="manual-feature-grid">
     <div class="manual-feature-card">
-        <h4>Share Filters</h4>
+        <h4>Share filters</h4>
         <p>Use the browser URL to save targeted filter views as bookmarks or share them with colleagues.</p>
     </div>
     <div class="manual-feature-card">
@@ -18,12 +18,12 @@ Small routines that make your daily life in OdinShield noticeably easier. This c
         <p>Start your day with the "Assigned to me" view, sorted by <strong>effective risk</strong>.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Browser Tabs</h4>
+        <h4>Browser tabs</h4>
         <p>Hold Ctrl (Mac: Cmd) and select <strong>Show</strong> in the row menu (⋮). The detail page opens in a new tab, so you can keep several records open while the filtered list stays in the first tab.</p>
     </div>
 </div>
 
-## Prioritization: The Golden Rule
+## Prioritization: the golden rule
 
 Not every vulnerability needs attention today. Follow this path to achieve the greatest security gain per working hour.
 
@@ -51,11 +51,11 @@ Not every vulnerability needs attention today. Follow this path to achieve the g
     </div>
 </div>
 
-## Classify Honestly
+## Classify honestly
 
 A handbook tip for better data quality: Do not try to manipulate the classification to make vulnerabilities look "more important". If everything is marked as <strong>Critical</strong>, the list loses its steering function. Trust OdinShield's automatic risk calculation.
 
-## What's Next?
+## What's next
 
 Do you still have unanswered questions about specific scenarios?
 

@@ -4,26 +4,26 @@ SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Team & Responsibilities
+# Team & responsibilities
 
 This chapter is primarily intended for **Administrators** and **ISOs**. Learn how to configure OdinShield for your team and precisely control data access.
 
 <div class="manual-feature-grid">
     <div class="manual-feature-card">
-        <h4>Standard User</h4>
+        <h4>Standard user</h4>
         <p>The base role. Sees only vulnerabilities they are responsible for – directly, through their software, their asset group, or a user group.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Special Roles</h4>
+        <h4>Special roles</h4>
         <p><strong>Software Owners</strong> maintain software and vendors, <strong>Hardware Owners</strong> asset groups and asset types. Both see all vulnerabilities – only Software Owners may edit them.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>ISO & Admin</h4>
+        <h4>ISO & admin</h4>
         <p>The <strong>ISO</strong> has full access for approval; the <strong>Admin</strong> manages user accounts.</p>
     </div>
 </div>
 
-## Setting Up a New Team Member
+## Setting up a new team member
 
 Follow these steps to correctly configure a new account.
 
@@ -51,7 +51,7 @@ Follow these steps to correctly configure a new account.
     </div>
 </div>
 
-## Roles at a Glance
+## Roles at a glance
 
 Each role extends the base role by a clearly delimited area. Rights in the inventory and rights on vulnerabilities are granted separately:
 
@@ -80,13 +80,13 @@ For operation we recommend:
 
 Some pages and notices exist only for these two roles:
 
-- **Import Status** (administrator only): **System → Import Status** shows, per source of the automatic imports, when it last ran and last succeeded and which error occurred last. For every CSAF source the column **Documents (7 days)** shows how many advisories the feed listed in that time, how many were read and evaluated, and how many are still pending, failed or given up; given-up documents expand to their address and error. If a feed lists advisories but none of them was read, the source is marked **Reads nothing** – advisories are then being lost although every run counts as successful. The page is read-only; your system administration pauses or resumes sources with console commands.
+- **Import Status** (administrator only): **System → Import Status** shows, per source of the automatic imports, when it last ran, how many advisories were read and which error occurred last. What the figures mean and what to do about **Auto-paused** or **Reads nothing** is explained in the [frequently asked questions](faq#import-status).
 - **Download SBOM** (administrator and ISO): the **Legal notices** page (link in the footer) offers the software bill of materials of this installation as a file. If there is none, a notice replaces the link.
 - Warning about disrupted advisory sources (ISO and administrator): when a source is paused – usually automatically after repeated errors – the dashboard shows a warning. It states the number of disrupted sources and for how many days nothing has been retrieved successfully. It deliberately names neither the source nor the error text. Administrators find the details on the import status page; only their warning contains the link **Open import status**.
 - Notice about a new OdinShield version (ISO and administrator): when a newer version is published, the dashboard shows a notice with the new and the installed version number, usually with the link **Release information**. If the release contains security fixes, it reads **Security update available** and appears as a warning instead of an information notice. Administrators also receive one email per new version. The notice cannot be dismissed; it disappears once the installation is updated. Pre-release versions are only reported to installations that run a pre-release themselves. For this, OdinShield checks a public version file once a day; the request contains no information about your installation. Your system administration can switch the check off on installations without internet access.
 - Notice about objects without a responsible user (ISO only): if there are active vulnerabilities, software, or asset groups without a responsible user, the dashboard states how many and links the respective list. Once everything is assigned, the notice disappears.
 
-## Working on Your Own
+## Working on your own
 
 In a very small organisation one person often covers every task. OdinShield is built for that: assign **all roles** to your own account, at the very least **ISO**. Without it you can neither close nor delete vulnerabilities, and the bulk action in the list stays hidden.
 
@@ -94,7 +94,7 @@ The four-eyes principle then lapses organisationally: remediation and approval r
 
 When a second person joins, give them the ISO role and drop it from your own account – the four-eyes principle is back in force without any further change.
 
-## Vulnerability Visibility
+## Vulnerability visibility
 
 OdinShield filters visibility automatically based on the "need-to-know" principle.
 
@@ -112,7 +112,7 @@ OdinShield filters visibility automatically based on the "need-to-know" principl
     </div>
 </details>
 
-## The Audit Timeline as Evidence
+## The audit timeline as evidence
 
 Every change to vulnerabilities, occurrences, software, asset groups, asset types, vendors, users and user groups is recorded with the person who made it and a timestamp. The history of a single object is on its detail page under the **History** tab. The history across all object types is available under **System → Audit Timeline**.
 
@@ -154,7 +154,7 @@ The file is semicolon-separated and UTF-8 encoded. In Excel set to a German or o
 
 The history outlives the object. If an object has been deleted, the timeline shows its internal number (`#412`) followed by a **Deleted** marker; in the CSV file the same appears as `#412 (Deleted)` in the object column. The change stays evidenced even though the object is gone.
 
-## What's Next?
+## What's next
 
 Are all users set up? Then ensure your data base remains up to date:
 

@@ -52,6 +52,7 @@ final readonly class OptimisticLockConflictResolver
      *
      * @return array{
      *     fresh: T,
+     *     deleted: bool,
      *     updatedBy: ?string,
      *     updatedAt: ?\DateTimeImmutable
      * }
@@ -79,9 +80,10 @@ final readonly class OptimisticLockConflictResolver
         $freshEm = $this->registry->getManagerForClass($class) ?? $this->registry->getManager();
         $fresh = $freshEm->find($class, $idValue);
 
-        if (null === $fresh) {
-            // Row was deleted between conflict and recovery. Return the stale entity so the
-            // caller can still render something; lockVersion stays at the submitted value.
+        // #260: the row was deleted, not edited. The stale entity keeps the type contract, but
+        // a caller must not render it as a conflict — saving again can never succeed.
+        $deleted = null === $fresh;
+        if ($deleted) {
             $fresh = $entity;
         }
 
@@ -92,6 +94,7 @@ final readonly class OptimisticLockConflictResolver
 
         return [
             'fresh' => $fresh,
+            'deleted' => $deleted,
             'updatedBy' => (false !== $row && isset($row['updated_by'])) ? (string) $row['updated_by'] : null,
             'updatedAt' => $updatedAt,
         ];

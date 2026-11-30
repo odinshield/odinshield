@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Frequently Asked Questions (FAQ)
+# Frequently asked questions (FAQ)
 
 Answers to common questions about your daily work with OdinShield.
 
@@ -18,16 +18,16 @@ Answers to common questions about your daily work with OdinShield.
         <p>Questions about software creation, reviews, and EOL dates.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>CSAF Imports</h4>
+        <h4>CSAF imports</h4>
         <p>Questions about automation and matching.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Account & Team</h4>
-        <p>Questions about login, permissions, and roles.</p>
+        <h4>General</h4>
+        <p>Questions about the license, third-party components, and the software bill of materials.</p>
     </div>
 </div>
 
-## Vulnerabilities & Workflow
+## Vulnerabilities & workflow
 
 <details>
     <summary>Why am I no longer seeing this vulnerability?</summary>
@@ -70,7 +70,7 @@ Answers to common questions about your daily work with OdinShield.
     </div>
 </details>
 
-## Inventory & Software
+## Inventory & software
 
 <details>
     <summary>Why can't I create new software?</summary>
@@ -79,7 +79,7 @@ Answers to common questions about your daily work with OdinShield.
     </div>
 </details>
 
-<details>
+<details id="successor-version">
     <summary>What happens when I create a successor version?</summary>
     <div>
         OdinShield asks you per asset group whether it stays on the old version or migrates to the new one. This creates a seamless history.
@@ -124,7 +124,27 @@ Answers to common questions about your daily work with OdinShield.
     </div>
 </details>
 
-## What's Next?
+<details id="import-status">
+    <summary>What does the import status show, and what do "Auto-paused" and "Reads nothing" mean?</summary>
+    <div>
+        <p><strong>System → Import Status</strong> (administrator only) shows, per source of the automatic imports, when it last ran and last succeeded and which error occurred last. For every CSAF source the column <strong>Documents (7 days)</strong> shows how many advisories the feed listed in that time, how many were read and evaluated, and how many are still pending, failed or given up. Given-up documents expand to their address and error. The page is read-only.</p>
+        <ul>
+            <li><strong>Auto-paused:</strong> The source failed three times in a row, and OdinShield no longer polls it. ISOs and administrators receive an email and see a warning on the dashboard. Once the cause is fixed (usually network, proxy or a changed address at the provider), your system administration resumes the source with a console command: <code>odinshield:csaf:resume</code> for CSAF sources, <code>odinshield:exploitation:resume</code> for the EPSS and KEV enrichment.</li>
+            <li><strong>Reads nothing:</strong> The feed lists advisories, but none of them was read. Every run still counts as successful, and new advisories do not arrive. Report it to your system administration. After the fix, the next run catches up on the advisories of the last 90 days by itself.</li>
+        </ul>
+    </div>
+</details>
+
+## General
+
+<details id="legal">
+    <summary>What is on the "Legal notices" page?</summary>
+    <div>
+        You reach the <strong>Legal notices</strong> page through the link in the footer. It states OdinShield's license (GNU AGPL v3) and the third-party components in use with their licenses. ISOs and administrators also find the software bill of materials (SBOM) of this installation there for download.
+    </div>
+</details>
+
+## What's next
 
 If a technical term is unclear, our lexicon will help you:
 

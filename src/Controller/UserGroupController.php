@@ -11,6 +11,7 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Entity\UserGroup;
+use App\EventListener\DeletedRecordEditListener;
 use App\Form\UserGroupType;
 use App\Repository\UserGroupRepository;
 use App\Service\OptimisticLockConflictResolver;
@@ -172,6 +173,11 @@ final class UserGroupController extends AbstractController
                 return $this->redirectToRoute('app_user_group_index', $returnParams, Response::HTTP_SEE_OTHER);
             } catch (OptimisticLockException) {
                 $conflictInfo = $conflictResolver->resolve($userGroup);
+                if ($conflictInfo['deleted']) {
+                    $this->addFlash('warning', DeletedRecordEditListener::FLASH);
+
+                    return $this->redirectToRoute('app_user_group_index', $returnParams, Response::HTTP_SEE_OTHER);
+                }
                 /** @var UserGroup $userGroup */
                 $userGroup = $conflictInfo['fresh'];
                 $form = $this->createForm(UserGroupType::class, $userGroup);

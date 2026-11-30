@@ -37,7 +37,7 @@ OdinShield helps you systematically capture, evaluate, and track vulnerabilities
     </a>
 </div>
 
-## Your Quickstart Path
+## Your quickstart path
 
 Follow these steps to get OdinShield up and running.
 
@@ -65,26 +65,26 @@ Follow these steps to get OdinShield up and running.
     </div>
 </div>
 
-## Key Features at a Glance
+## Key features at a glance
 
 These three areas you will use daily:
 
 <div class="manual-feature-grid">
     <div class="manual-feature-card">
-        <h4>The Dashboard</h4>
+        <h4>The dashboard</h4>
         <p>Your control center. Instantly see which critical vulnerabilities require your attention today.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Status Workflow</h4>
+        <h4>Status workflow</h4>
         <p>Every vulnerability moves through phases from <strong>Open</strong> to <strong>In Progress</strong> to <strong>Resolved</strong>.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Review Cycle</h4>
+        <h4>Review cycle</h4>
         <p>Software must be checked regularly. OdinShield reminds you when a review is overdue.</p>
     </div>
 </div>
 
-## Reading the Dashboard
+## Reading the dashboard
 
 Open the dashboard – the start page after login. Click the right-hand number on the **Open vulnerabilities** card: you land in the list filtered to your own entries. So that the numbers do not raise false expectations, here are the rules behind them:
 
@@ -101,9 +101,9 @@ The global figure and the monthly chart are visible to every signed-in person, e
 Many form fields have a short help text. These help texts start collapsed so the form stays clear:
 
 * **A single help text:** Select the info icon next to the field label (tooltip **Show help**). Select it again to hide the help text.
-* **All help texts at once:** Most forms with several help texts have the **All help texts** switch at the top. It shows the help texts for every field; when you turn it off, it collapses them again. The setting applies to every form until you close the browser or turn the switch off.
+* **All help texts at once:** Forms with several help texts have the **All help texts** switch at the top. It shows the help texts for every field; when you turn it off, it collapses them again. The setting applies to every form until you close the browser or turn the switch off.
 
-## What's Next?
+## What's next
 
 The first step is a clean database. Set up your inventory:
 

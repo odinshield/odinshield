@@ -11,6 +11,7 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Form\UserSettingsType;
+use App\Security\DemoAccountLock;
 use App\Service\MailNotifier;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,6 +37,7 @@ final class UserSettingsController extends AbstractController
         private readonly UserPasswordHasherInterface $passwordHasher,
         #[Autowire(service: 'limiter.password_change_limiter')]
         private readonly RateLimiterFactoryInterface $passwordChangeLimiter,
+        private readonly DemoAccountLock $demoAccountLock,
     ) {
     }
 
@@ -43,6 +45,15 @@ final class UserSettingsController extends AbstractController
     {
         /** @var User $user */
         $user = $this->getUser();
+
+        // #343: the shared demo account sees its settings read-only. The request is never handed
+        // to the form, so nothing submitted can reach the managed User; a POST answers 403.
+        if ($this->demoAccountLock->isLocked($user)) {
+            return $this->render('user_settings/index.html.twig', [
+                'form' => $this->createForm(UserSettingsType::class, $user, ['disabled' => true]),
+            ], new Response(status: $request->isMethod('POST') ? Response::HTTP_FORBIDDEN : Response::HTTP_OK));
+        }
+
         // #269: read before handleRequest() writes the submitted address onto the entity.
         $previousEmail = $user->getEmail();
 
