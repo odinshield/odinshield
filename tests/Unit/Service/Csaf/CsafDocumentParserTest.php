@@ -294,7 +294,90 @@ final class CsafDocumentParserTest extends TestCase
         self::assertSame('>=3.1.6', $open->range->describe());
     }
 
-    public function testRelationshipProductsAreNotFlattened(): void
+    public function testInstalledOnProductTakesTheFirmwareAndTheDevice(): void
+    {
+        // #352: SICK shape (sca-2026-0010, synthetic): firmware with the range, installed on the
+        // device; the vulnerability names only the joined product.
+        $raw = (string) json_encode([
+            'document' => [
+                'csaf_version' => '2.0',
+                'title' => 'Firmware on device',
+                'tracking' => ['id' => 'SCA-1', 'version' => '1', 'status' => 'final', 'initial_release_date' => '2026-05-01T00:00:00Z'],
+            ],
+            'product_tree' => [
+                'branches' => [[
+                    'category' => 'vendor', 'name' => 'SICK AG',
+                    'branches' => [
+                        ['category' => 'product_name', 'name' => 'InspectorP61x firmware', 'branches' => [
+                            ['category' => 'product_version_range', 'name' => '< 5.4.0', 'product' => ['product_id' => 'FW', 'name' => 'InspectorP61x firmware < 5.4.0']],
+                        ]],
+                        ['category' => 'product_family', 'name' => 'Inspector', 'branches' => [
+                            ['category' => 'product_name', 'name' => 'InspectorP61x', 'branches' => [
+                                ['category' => 'product_version_range', 'name' => 'vers:all/*', 'product' => ['product_id' => 'HW', 'name' => 'InspectorP61x']],
+                            ]],
+                        ]],
+                    ],
+                ]],
+                'relationships' => [[
+                    'category' => 'installed_on',
+                    'product_reference' => 'FW',
+                    'relates_to_product_reference' => 'HW',
+                    'full_product_name' => ['product_id' => 'FW:HW', 'name' => 'SICK InspectorP61x with firmware < 5.4.0'],
+                ]],
+            ],
+            'vulnerabilities' => [['cve' => 'CVE-2026-1', 'product_status' => ['known_affected' => ['FW:HW']]]],
+        ]);
+        $advisory = $this->parser->parse('sick', 'SICK', $raw);
+
+        $joined = $advisory->productsById['FW:HW'] ?? null;
+        self::assertNotNull($joined, 'The joined product resolves.');
+        self::assertSame(['sick_ag', 'inspectorp61x_firmware', '< 5.4.0'], [$joined->vendorToken, $joined->productToken, $joined->rawVersionText]);
+        self::assertSame('SICK InspectorP61x with firmware < 5.4.0', $joined->name);
+        self::assertNotNull($joined->asPlatform);
+        self::assertSame(['sick_ag', 'inspectorp61x', '< 5.4.0'], [$joined->asPlatform->vendorToken, $joined->asPlatform->productToken, $joined->asPlatform->rawVersionText], 'The device carries the firmware range.');
+    }
+
+    public function testCvssV2IsOnlyAFallbackForV3(): void
+    {
+        // #356: a v2-only advisory used to carry no score at all.
+        $doc = static fn (array $scores): string => (string) json_encode([
+            'document' => [
+                'csaf_version' => '2.0',
+                'title' => 'Scores',
+                'tracking' => ['id' => 'S-1', 'version' => '1', 'status' => 'final', 'initial_release_date' => '2026-05-01T00:00:00Z'],
+            ],
+            'vulnerabilities' => [['cve' => 'CVE-2026-1', 'scores' => $scores]],
+        ]);
+
+        self::assertSame(7.5, $this->parser->parse('p', 'P', $doc([['products' => ['A'], 'cvss_v2' => ['version' => '2.0', 'baseScore' => 7.5]]]))->vulnerabilities[0]->cvssScore);
+        self::assertSame(5.3, $this->parser->parse('p', 'P', $doc([
+            ['products' => ['A'], 'cvss_v2' => ['version' => '2.0', 'baseScore' => 7.5], 'cvss_v3' => ['version' => '3.1', 'baseScore' => 5.3]],
+        ]))->vulnerabilities[0]->cvssScore, 'v3 wins even when v2 is higher.');
+    }
+
+    public function testLastAffectedIsAffectedAndUnderInvestigationIsCarriedSeparately(): void
+    {
+        // #353: Open-Xchange uses last_affected heavily; under_investigation is a VEX status.
+        $raw = (string) json_encode([
+            'document' => [
+                'csaf_version' => '2.0',
+                'title' => 'Status mix',
+                'tracking' => ['id' => 'OX-1', 'version' => '1', 'status' => 'final', 'initial_release_date' => '2026-05-01T00:00:00Z'],
+            ],
+            'product_tree' => ['branches' => []],
+            'vulnerabilities' => [['cve' => 'CVE-2026-1', 'product_status' => [
+                'known_affected' => ['A'],
+                'last_affected' => ['L'],
+                'under_investigation' => ['U', 'A'],
+            ]]],
+        ]);
+        $cv = $this->parser->parse('ox', 'OX', $raw)->vulnerabilities[0];
+
+        self::assertSame(['A', 'L'], $cv->knownAffectedProductIds);
+        self::assertSame(['U'], $cv->underInvestigationProductIds, 'A product that is also affected is not under investigation.');
+    }
+
+    public function testRedHatComponentRelationshipsStayUnresolved(): void
     {
         $raw = (string) json_encode([
             'document' => [
@@ -321,7 +404,7 @@ final class CsafDocumentParserTest extends TestCase
         ]);
         $advisory = $this->parser->parse('redhat', 'Red Hat', $raw);
 
-        self::assertArrayNotHasKey('PKG:RHEL9', $advisory->productsById, 'D9: relationship products are out of matching scope');
+        self::assertArrayNotHasKey('PKG:RHEL9', $advisory->productsById, 'D9/#352: default_component_of (package on platform) stays out of matching scope');
         self::assertArrayHasKey('RHEL9', $advisory->productsById);
         self::assertTrue($advisory->productsById['RHEL9']->range->isUnbounded(), 'a product_name leaf states no version');
         self::assertNull($advisory->productsById['RHEL9']->range->parseFailure);

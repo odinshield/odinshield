@@ -44,6 +44,8 @@ RUN <<-EOF
 		xsl \
 		zip
 	rm -rf /var/lib/apt/lists/*
+	# #358: CSAF signature check (sqv ships with Debian 13's apt); dev, claude and the tests need it too.
+	sqv --version
 EOF
 
 ENV COMPOSER_ALLOW_SUPERUSER=1
@@ -260,6 +262,9 @@ RUN <<-EOF
 	chown -R www-data:www-data /data /config /usr/local/etc/php/app.conf.d
 	# Remove setuid/setgid bits
 	find / -perm /6000 -type f -exec chmod a-s {} + 2>/dev/null || true
+	# #358: the CSAF signature check runs sqv, which Debian 13 ships for apt. Fail the build
+	# rather than let the check skip itself quietly at runtime.
+	sqv --version
 EOF
 
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint

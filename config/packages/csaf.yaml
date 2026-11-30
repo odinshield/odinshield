@@ -38,8 +38,19 @@ parameters:
     # this level are counted as skipped and never imported. Allowed values match the
     # VulnerabilitySeverity enum keys: 'critical', 'high', 'medium', 'low', 'informational'.
     # Set to 'informational' to import everything. Default 'medium' filters away Low- and
-    # Informational-rated noise so only items at CVSS ≥ 4.0 enter the inventory.
+    # Informational-rated noise so only items at CVSS ≥ 4.0 enter the inventory. An advisory with
+    # no rating at all (no CVSS v3/v2, no known aggregate label) is not filtered: it is imported as
+    # Informational with a note in its source description (#356).
     app.csaf.min_severity: 'medium'
+    # #358: compare every downloaded document with the provider's `.sha512` (else `.sha256`) next to
+    # it — CSAF 2.0 requirement 18. One small extra request per downloaded document. A mismatch is a
+    # WARNING and a count on /import-status, not a failure. All 11 providers matched on 2026-11-30.
+    app.csaf.verify_hashes: true
+    # #358: verify every downloaded document's `.asc` with the keys from the provider's
+    # `public_openpgp_keys`, using `sqv` (Debian 13 ships it for apt; the Dockerfile asserts it).
+    # Like the hash: an invalid signature is a WARNING and a count on /import-status, no failure;
+    # an unsigned document is not reported.
+    app.csaf.verify_signatures: true
     app.csaf.batch_flush_size: 50
     # Issue #98: how many documents a single provider may consume in one run. Red Hat changed
     # between 32 and 3.149 documents a day in the week to 2026-09-16, Schneider Electric about 15 —

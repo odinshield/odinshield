@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\Csaf\Fetcher;
 
 use App\Service\Csaf\Exception\CsafFetchException;
+use App\Service\Csaf\Ledger\DocumentLedger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -112,7 +113,8 @@ final readonly class ChangesCsvReader
     /**
      * Providers spell the timestamp in at least three ways, all valid ISO 8601 and all seen in the
      * wild on 2026-09-10: "2026-09-07T15:26:36+00:00" (Red Hat), "2026-09-08T07:00:00.000Z"
-     * (Schneider) and "2026-07-13T16:44:34Z" (Stackable).
+     * (Schneider) and "2026-07-13T16:44:34Z" (Stackable). CISA's OT feed adds microseconds; they
+     * are cut to the ledger's precision (#351).
      */
     private function parseDate(string $iso): ?\DateTimeImmutable
     {
@@ -121,7 +123,7 @@ final readonly class ChangesCsvReader
         }
 
         try {
-            return new \DateTimeImmutable($iso);
+            return DocumentLedger::wholeSeconds(new \DateTimeImmutable($iso));
         } catch (\Exception) {
             return null;
         }

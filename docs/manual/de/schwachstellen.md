@@ -172,7 +172,7 @@ Ist eine Schwachstelle als **Wird aktiv ausgenutzt** gekennzeichnet, verdoppelt 
 
 ## Schweregrad einer importierten Schwachstelle anpassen
 
-Der CSAF-Import leitet den Schweregrad aus dem CVSS-Wert der Meldung ab, ohne CVSS-Wert aus ihrer eigenen Einstufung. Passt diese Einstufung nicht zu Ihrer Umgebung – etwa weil der betroffene Dienst nirgends erreichbar ist –, stufen Sie die Schwachstelle selbst ein. Dafür brauchen Sie das Recht, die Schwachstelle zu bearbeiten (siehe Abschnitt **Verantwortlichkeiten festlegen** oben).
+Der CSAF-Import leitet den Schweregrad aus dem CVSS-Wert der Meldung ab, ohne CVSS-Wert aus ihrer eigenen Einstufung. Trägt die Meldung keins von beiden, legt der Import sie als **Informativ** an, statt sie zu verwerfen; die Beschreibung aus der Quelle beginnt dann mit einem Abschnitt `## Severity`. Stufen Sie solche Einträge selbst ein. Passt diese Einstufung nicht zu Ihrer Umgebung – etwa weil der betroffene Dienst nirgends erreichbar ist –, stufen Sie die Schwachstelle selbst ein. Dafür brauchen Sie das Recht, die Schwachstelle zu bearbeiten (siehe Abschnitt **Verantwortlichkeiten festlegen** oben).
 
 1. Öffnen Sie die Schwachstelle zum Bearbeiten und wählen Sie einen anderen **Schweregrad**. Unter dem Feld steht der **Wert der Quelle**.
 2. Tragen Sie unter **Begründung der abweichenden Einstufung** ein, warum Sie abweichen. Ohne Begründung lässt sich eine abweichende Einstufung nicht speichern.
@@ -231,7 +231,9 @@ Nutzen Sie die Listenansicht, um sich auf das Wesentliche zu konzentrieren:
     <div>
         OdinShield zieht zweimal täglich Sicherheits-Hinweise von den CSAF-Quellen, die Ihre Administration eingetragen hat (etwa BSI, Siemens, SICK, Schneider Electric). Eine Schwachstelle wird automatisch angelegt, wenn Hersteller und Produkt einer Software aus Ihrem Inventar mit der Meldung übereinstimmen <strong>und</strong> die eingesetzte Version im gemeldeten Bereich liegt. Wie der Abgleich arbeitet und welche Unschärfe er bewusst in Kauf nimmt, beschreibt das Kapitel <a href="inventar">Inventar pflegen</a>.
         <br><br>
-        Meldungen, die ein Paket nur <em>auf einer Plattform</em> beschreiben (das Modell von Red Hat: „openssl auf RHEL 9"), ordnet OdinShield zurzeit nicht zu – dort fehlt eine vergleichbare Version. Red Hat liefert deshalb in der Praxis keine Treffer.
+        Viele Hersteller von Geräten beschreiben Firmware, die <em>auf einem Gerät installiert</em> ist (etwa SICK: „InspectorP61x mit Firmware &lt; 5.4.0"). Solche Meldungen ordnet OdinShield zu, wenn Ihr Inventar die Firmware führt oder das Gerät mit dem Firmware-Stand als Version – also „InspectorP61x firmware 5.3.1" ebenso wie „InspectorP61x 5.3.1".
+        <br><br>
+        Meldungen, die ein Paket nur als <em>Bestandteil einer Plattform</em> beschreiben (das Modell von Red Hat: „openssl in RHEL 9"), ordnet OdinShield zurzeit nicht zu – dort fehlt eine vergleichbare Version. Red Hat liefert deshalb in der Praxis keine Treffer.
     </div>
 </details>
 

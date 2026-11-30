@@ -60,6 +60,32 @@ final class InventoryMatcherTest extends TestCase
         self::assertSame(MatchReason::Exact, $result->hits[0]->reason ?? null);
     }
 
+    public function testAnInstalledOnProductMatchesTheFirmwareAndTheDevice(): void
+    {
+        // #352: firmware < 5.4.0 installed on the device; the inventory may name either.
+        $firmware = $this->product('sick_ag', 'inspectorp61x_firmware', '< 5.4.0', 'FW:HW');
+        $joined = new CsafProduct(
+            'FW:HW',
+            'SICK InspectorP61x with firmware < 5.4.0',
+            $firmware->vendorToken,
+            $firmware->productToken,
+            $firmware->range,
+            '< 5.4.0',
+            null,
+            new CsafProduct('FW:HW', 'SICK InspectorP61x with firmware < 5.4.0', 'sick_ag', 'inspectorp61x', $firmware->range, '< 5.4.0')
+        );
+
+        $byFirmware = $this->software('sick_ag', 'inspectorp61x_firmware', '5.3.1');
+        $byDevice = $this->software('sick_ag', 'inspectorp61x', '5.3.1');
+        $patched = $this->software('sick_ag', 'inspectorp61x', '5.4.0');
+
+        $result = $this->matcher->match([$joined], [$byFirmware, $byDevice, $patched]);
+
+        self::assertSame([$byFirmware, $byDevice], array_map(static fn ($hit) => $hit->software, $result->hits));
+        self::assertCount(1, $result->versionOutside, 'The patched device is outside the firmware range.');
+        self::assertCount(2, $this->matcher->matchKeys([$joined], [$byFirmware, $patched]), 'A fix note reaches both identities.');
+    }
+
     public function testVersionOutsideRangeIsCountedNotReported(): void
     {
         $sw = $this->software('fortinet', 'fortios', '7.6.5');

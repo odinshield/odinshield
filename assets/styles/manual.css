@@ -9,27 +9,31 @@
    Eigenständiges Layout für /manual; verwendet Roboto + MD2-Tokens.
    ============================================================================ */
 
-/* ===== MD2 Tokens (Light) ===== */
+/* ===== MD2 Tokens =====
+   The colours follow the app's Tabler theme (slate/blue, #349): each token points at a
+   --tblr-* variable, and those switch between light and dark themselves. The drawer
+   matches the app sidebar; the active entry keeps body text plus the primary bar,
+   because primary text on the drawer tone falls below 4.5:1. */
 :root {
-    --md-primary: #635bff;
-    --md-primary-variant: #4339f2;
+    --md-primary: var(--tblr-primary);
+    --md-primary-variant: color-mix(in oklch, var(--tblr-primary) 80%, black);
     --md-primary-on: #ffffff;
-    --md-secondary: #00a394;
+    --md-secondary: var(--tblr-teal);
     --md-secondary-on: #ffffff;
-    --md-error: #d32f2f;
-    --md-surface: #ffffff;
-    --md-surface-variant: #f5f5f5;
-    --md-background: #fafafa;
-    --md-on-surface: rgba(0, 0, 0, 0.87);
-    --md-on-surface-medium: rgba(0, 0, 0, 0.6);
-    --md-on-surface-disabled: rgba(0, 0, 0, 0.38);
-    --md-divider: rgba(0, 0, 0, 0.12);
+    --md-error: var(--tblr-danger);
+    --md-surface: var(--tblr-bg-surface);
+    --md-surface-variant: var(--tblr-bg-surface-secondary);
+    --md-background: var(--tblr-body-bg);
+    --md-on-surface: var(--tblr-body-color);
+    --md-on-surface-medium: var(--tblr-secondary-color);
+    --md-on-surface-disabled: var(--tblr-disabled-color);
+    --md-divider: var(--tblr-border-color);
 
-    --md-drawer-bg: #ffffff;
-    --md-drawer-on: rgba(0, 0, 0, 0.87);
-    --md-drawer-active-bg: rgba(99, 91, 255, 0.08);
-    --md-drawer-active-on: var(--md-primary);
-    --md-drawer-hover-bg: rgba(0, 0, 0, 0.04);
+    --md-drawer-bg: var(--tblr-gray-200);
+    --md-drawer-on: var(--tblr-body-color);
+    --md-drawer-active-bg: color-mix(in oklch, var(--tblr-primary) 12%, transparent);
+    --md-drawer-active-on: var(--tblr-body-color);
+    --md-drawer-hover-bg: color-mix(in oklch, var(--tblr-body-color) 5%, transparent);
 
     --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
     --md-elevation-2: 0 2px 4px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08);
@@ -49,25 +53,13 @@
         "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 
+/* gray-200 does not switch with the theme; one step darker than the page, as in app.css.
+   The primary blue reaches only 3.6:1 as text on the dark page, so the manual uses Tabler's
+   lighter dark-mode link tone and dark text on primary surfaces. */
 [data-bs-theme="dark"] {
-    --md-primary: #948fff;
-    --md-primary-variant: #7c75ff;
-    --md-primary-on: rgba(0, 0, 0, 0.87);
-    --md-secondary: #80cbc4;
-    --md-error: #ef5350;
-    --md-surface: #1e1e1e;
-    --md-surface-variant: #2a2a2a;
-    --md-background: #121212;
-    --md-on-surface: rgba(255, 255, 255, 0.87);
-    --md-on-surface-medium: rgba(255, 255, 255, 0.6);
-    --md-on-surface-disabled: rgba(255, 255, 255, 0.38);
-    --md-divider: rgba(255, 255, 255, 0.12);
-
-    --md-drawer-bg: #1e1e1e;
-    --md-drawer-on: rgba(255, 255, 255, 0.87);
-    --md-drawer-active-bg: rgba(148, 143, 255, 0.12);
-    --md-drawer-active-on: var(--md-primary);
-    --md-drawer-hover-bg: rgba(255, 255, 255, 0.04);
+    --md-primary: var(--tblr-link-color);
+    --md-primary-on: var(--tblr-gray-900);
+    --md-drawer-bg: color-mix(in oklch, var(--tblr-body-bg) 80%, black);
 }
 
 /* ===== Layout-Skelett ===== */
@@ -103,9 +95,9 @@ body {
     position: sticky;
     top: 0;
     height: var(--md-app-bar-height);
-    background: var(--md-primary);
-    color: var(--md-primary-on);
-    box-shadow: var(--md-elevation-4);
+    background: var(--md-surface);
+    color: var(--md-on-surface);
+    border-block-end: 1px solid var(--md-divider);
     display: flex;
     align-items: center;
     padding-inline: 16px;
@@ -148,10 +140,10 @@ body {
 }
 
 .md-icon-button:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--md-drawer-hover-bg);
 }
 .md-icon-button:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--md-primary);
     outline-offset: 2px;
 }
 
@@ -189,13 +181,18 @@ body {
     color: var(--md-on-surface);
     text-decoration: none;
     font-size: 16px;
-    font-weight: 500;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+/* same name styling as the app sidebar (.brand-lockup, #349) */
+.manual-drawer-brand-accent {
+    color: var(--md-primary);
 }
 
 .manual-drawer-brand img {
     height: 32px;
     width: auto;
-    border-radius: var(--md-radius-sm);
 }
 
 .manual-drawer-brand:hover {
@@ -378,11 +375,17 @@ body {
     margin-inline: auto;
 }
 
-/* ===== Typografie ===== */
+/* ===== Typografie =====
+   Closer to the app (14px): prose stays one step larger for reading, headings are
+   compact and bold like Tabler's instead of large and light (#349). */
+.manual-body {
+    font-size: 15px;
+}
+
 .manual-body h1 {
-    font-size: 34px;
-    font-weight: 400;
-    line-height: 1.2;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.25;
     color: var(--md-on-surface);
     margin: 0 0 16px;
     padding-block-end: 12px;
@@ -391,8 +394,8 @@ body {
 }
 
 .manual-body h2 {
-    font-size: 24px;
-    font-weight: 500;
+    font-size: 21px;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--md-on-surface);
     margin: 32px 0 12px;
@@ -402,8 +405,8 @@ body {
 }
 
 .manual-body h3 {
-    font-size: 20px;
-    font-weight: 500;
+    font-size: 17px;
+    font-weight: 600;
     color: var(--md-on-surface);
     margin: 24px 0 8px;
     letter-spacing: 0.0075em;
@@ -411,15 +414,15 @@ body {
 }
 
 .manual-body h4 {
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 600;
     color: var(--md-on-surface);
     margin: 20px 0 8px;
 }
 
 .manual-body p {
     margin: 0 0 16px;
-    line-height: 1.6;
+    line-height: 1.65;
 }
 
 .manual-body ul,

@@ -60,6 +60,23 @@ final class VersionRangeTest extends TestCase
         yield 'single "V2.9" meets 2.9.1' => ['V2.9', '2.9.1', true];
         yield 'single with word prefix "core 1.28.3"' => ['core 1.28.3', '1.28', true];
         yield 'model number is not a version' => ['SIMATIC S7-1500 CPU 1518 V2.9', '2.9', true];
+        // #353, measured 2026-11-30.
+        yield 'Schneider vers equality list meets its second version' => ['vers:intdot/1.0.0|1.0.1', '1.0.1', true];
+        yield 'Schneider vers equality list misses a third version' => ['vers:intdot/1.0.0|1.0.1', '1.0.2', false];
+        yield 'Schneider vers qualifier "<=2.9.1.0 FR" reads the number' => ['vers:generic/<=2.9.1.0 FR', '2.9.1.0', true];
+        yield 'Schneider "<16.2 HF003" meets 16.2 itself' => ['vers:generic/<16.2 HF003', '16.2', true];
+        yield 'Schneider "<16.2 HF003" does not meet 16.3' => ['vers:generic/<16.2 HF003', '16.3', false];
+        yield 'KUNBUS Debian revision reads the upstream version' => ['6.18.51-revpi0-1+deb12+1', '6.18.51', true];
+        yield 'SICK "1.6.0 up to 1.21.0" meets 1.10.0' => ['1.6.0 up to 1.21.0', '1.10.0', true];
+        yield 'SICK "1.6.0 up to 1.21.0" meets its upper end' => ['1.6.0 up to 1.21.0', '1.21.0', true];
+        yield 'SICK "1.6.0 up to 1.21.0" does not meet 1.22.0' => ['1.6.0 up to 1.21.0', '1.22.0', false];
+        yield 'SICK "<=1.4" meets 1.4.2 (bound at its own precision)' => ['<=1.4', '1.4.2', true];
+        yield 'SICK "<=1.4" does not meet 1.5' => ['<=1.4', '1.5', false];
+        yield '"2.9.8 and prior" meets 2.9.0' => ['2.9.8 and prior', '2.9.0', true];
+        yield '"2.9.8 and prior" does not meet 3.0' => ['2.9.8 and prior', '3.0', false];
+        yield 'CISA date "<2026-10-19" meets an earlier date' => ['<2026-10-19', '2026-05-01', true];
+        yield 'CISA date "<2026-10-19" does not meet a later date' => ['<2026-10-19', '2027-01-01', false];
+        yield 'CISA "<=V6.80" meets 6.80.2' => ['<=V6.80', '6.80.2', true];
         // Unbounded.
         yield 'star meets everything' => ['*', '9.9', true];
         yield 'empty meets everything' => ['', '9.9', true];
@@ -81,6 +98,28 @@ final class VersionRangeTest extends TestCase
         self::assertTrue($range->isUnbounded());
         self::assertSame('latest firmware', $range->parseFailure);
         self::assertStringContainsString('unreadable', $range->describe());
+    }
+
+    /**
+     * #353: prose that is not one of the two readable phrasings is never guessed.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function undetermined(): iterable
+    {
+        yield 'KUNBUS "Bookworm <= (03/2026)"' => ['Bookworm <= (03/2026)'];
+        yield 'two versions without comparator' => ['1.2 and 1.4'];
+        yield 'range word with one version' => ['versions before 3.1'];
+        yield 'vers constraint without a version' => ['vers:generic/<=latest'];
+    }
+
+    #[DataProvider('undetermined')]
+    public function testProseRangesAreUndeterminedNotGuessed(string $rangeText): void
+    {
+        $range = VersionRange::fromText($rangeText);
+
+        self::assertSame($rangeText, $range->parseFailure);
+        self::assertTrue($range->isUnbounded(), 'Undetermined is fail-open (D5).');
     }
 
     public function testStatedWildcardIsNotAParseFailure(): void

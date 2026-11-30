@@ -63,6 +63,15 @@ final class ChangesCsvReaderTest extends TestCase
         self::assertSame('2026-07-13T16:44:34+00:00', $entries[2]['updated']->format('c'));
     }
 
+    public function testMicrosecondStampsAreCutToWholeSeconds(): void
+    {
+        // #351: CISA's OT feed stamps to the microsecond; the ledger stores whole seconds, and an
+        // uncut stamp compared as newer than its own record on every run.
+        $entries = $this->read("\"2025/icsa-25-079-02.json\",\"2026-11-18T17:34:22.771385Z\"\n");
+
+        self::assertSame('2026-11-18T17:34:22.000000+00:00', $entries[0]['updated']->format('Y-m-d\TH:i:s.uP'));
+    }
+
     public function testFiltersOutEntriesOlderThanTheWatermark(): void
     {
         $entries = $this->read(

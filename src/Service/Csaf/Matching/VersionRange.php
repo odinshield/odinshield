@@ -13,14 +13,20 @@ namespace App\Service\Csaf\Matching;
  * The set of versions an advisory names as affected, parsed from a CSAF branch name (#134, D5).
  *
  * Accepted shapes, in this order:
- *  1. canonical `vers:<scheme>/<constraint>|<constraint>…` (CSAF 2.0 §3.1.4.2, Siemens);
+ *  1. canonical `vers:<scheme>/<constraint>|<constraint>…` (CSAF 2.0 §3.1.4.2, Siemens,
+ *     Schneider); a constraint without comparator is equality;
  *  2. a "vers-like specifier": comparator tokens such as `<7.6.4`, `>= V3.1.6 < V3.1.7`,
  *     `All versions < V3.0.29` (BSI, SICK, Schneider) — joined by `|`, `,`, `and` or whitespace;
  *  3. a single version (`7.6.3`, `core 1.28.3`, `V2.9`) → the prefix interval of that version;
- *  4. `*`, an empty string, or anything with no version-looking token at all → ALL versions.
+ *  4. `*` or an empty string → ALL versions.
+ * Dates (`2026-10-19`) are versions too.
  *
- * Fail-open by decision: a range that cannot be read still matches every inventory version, and
- * `parseFailure` carries the raw text so the reason is visible in the Advisory tab and the log.
+ * The answer is three-valued (#353, after `csaf-rs/vers-like-specifier`): contained, not
+ * contained, or undetermined. Undetermined is a range that cannot be read — no version token, a
+ * `vers` constraint that does not parse, or prose with range words or several versions and no
+ * comparator ("1.6.0 up to 1.21.0"). It is never guessed: fail-open by decision (D5), it matches
+ * every inventory version, and `parseFailure` carries the raw text so the reason is visible in the
+ * Advisory tab ({@see MatchReason::AdvisoryUnparseable}) and the log.
  *
  * Internally a range is a list of intervals; `vers` allows several disjoint ones
  * (`>=1.0|<1.5|>=2.0|<2.5`). Constraints are sorted by version and paired the way the vers
@@ -28,14 +34,41 @@ namespace App\Service\Csaf\Matching;
  */
 final readonly class VersionRange
 {
+    /** One version token: a date (`2026-10-19`, CISA, #353) or dotted digits. */
+    private const string VERSION = '(\d{4}-\d{2}-\d{2}|\d+(?:\.\d+)*)';
+
     /** Matches one comparator + version token; `V`/`v` prefixes and inner spaces are tolerated. */
-    private const string CONSTRAINT_PATTERN = '/(<=|>=|==|!=|<|>|=)\s*[vV]?\s*(\d+(?:\.\d+)*)/';
+    private const string CONSTRAINT_PATTERN = '/(<=|>=|==|!=|<|>|=)\s*[vV]?\s*'.self::VERSION.'/';
+
+    /**
+     * One `vers` constraint (#353): the comparator is optional and then means equality. Group 3 is
+     * whatever follows the numeric version — a pre-release/build part (`-5620`) or a qualifier
+     * Schneider writes after a space (`<=2.9.1.0 FR`, `<16.2 HF003`).
+     */
+    private const string VERS_CONSTRAINT_PATTERN = '/^(<=|>=|!=|<|>|=)?\s*[vV]?\s*'.self::VERSION.'(.*)$/';
+
+    /** "1.6.0 up to 1.21.0" (SICK): both ends included (#353). */
+    private const string PROSE_SPAN_PATTERN = '/^\s*[vV]?'.self::VERSION.'\s+(?:up\s+to|to|through|thru|bis)\s+[vV]?'.self::VERSION.'\s*$/i';
+
+    /** "2.9.8 and prior" / "3.0 and later" (#353). */
+    private const string PROSE_OPEN_PATTERN = '/^\s*[vV]?'.self::VERSION.'\s+(?:and|or|&)\s+(prior|earlier|older|below|later|newer|above)\s*$/i';
 
     /** A `V`-prefixed version word (`V2.9`): the strongest signal when a product name also carries model numbers. */
-    private const string PREFIXED_VERSION_PATTERN = '/(?<![A-Za-z0-9.\-])[vV](\d+(?:\.\d+)*)(?![A-Za-z0-9.])/';
+    private const string PREFIXED_VERSION_PATTERN = '/(?<![A-Za-z0-9.\-])[vV]'.self::VERSION.'(?![A-Za-z0-9.])/';
 
-    /** A bare version word: not glued to a letter/digit/dot/dash on the left, not to a letter/digit/dot on the right. */
-    private const string BARE_VERSION_PATTERN = '/(?<![A-Za-z0-9.\-])(\d+(?:\.\d+)*)(?![A-Za-z0-9.])/';
+    /**
+     * A bare version word: not glued to a letter/digit/dot/dash/plus/tilde on the left (the parts
+     * of a Debian revision such as `6.18.51-revpi0-1+deb12+1` are no versions of their own), not to
+     * a letter/digit/dot on the right.
+     */
+    private const string BARE_VERSION_PATTERN = '/(?<![A-Za-z0-9.\-+~])'.self::VERSION.'(?![A-Za-z0-9.])/';
+
+    /**
+     * Words that turn a lone version into a range nobody wrote down as one (#353): "1.6.0 up to
+     * 1.21.0" (SICK), "2.9.8 and prior". Not conformant (CSAF 2.0 §3.1.2.3.2, TR-03191 §4.4) — read
+     * as unreadable rather than as the one version that happens to come first.
+     */
+    private const string RANGE_WORDS_PATTERN = '/\b(up\s+to|through|thru|until|prior|earlier|before|later|newer|older|above|below|bis|ab)\b/i';
 
     /**
      * @param list<array{lower: ComparableVersion|null, lowerInclusive: bool, upper: ComparableVersion|null, upperInclusive: bool}> $intervals empty = every version
@@ -59,15 +92,16 @@ final readonly class VersionRange
             return self::all($raw);
         }
 
-        $body = $raw;
         if (1 === preg_match('~^vers:[^/]*/(.*)$~i', $raw, $m)) {
             $body = trim($m[1]);
             if ('' === $body || '*' === $body) {
                 return self::all($raw);
             }
+
+            return self::fromVers($body, $raw);
         }
 
-        $body = str_replace(['≤', '≥'], ['<=', '>='], $body);
+        $body = str_replace(['≤', '≥'], ['<=', '>='], $raw);
 
         if (preg_match_all(self::CONSTRAINT_PATTERN, $body, $matches, \PREG_SET_ORDER) > 0) {
             $constraints = [];
@@ -80,6 +114,30 @@ final readonly class VersionRange
             }
         }
 
+        // #353: no comparator, but a range in prose. The two unambiguous phrasings are read; any
+        // other prose with range words or several versions is unreadable. Taking the first version
+        // as a single one turned "1.6.0 up to 1.21.0" into 1.6.0 alone and missed every version in
+        // between, silently.
+        if (1 === preg_match(self::PROSE_SPAN_PATTERN, $body, $m)) {
+            $intervals = self::pair([
+                ['op' => '>=', 'version' => ComparableVersion::fromString($m[1])],
+                ['op' => '<=', 'version' => ComparableVersion::fromString($m[2])],
+            ]);
+            if ([] !== $intervals) {
+                return new self($intervals, $raw, null);
+            }
+        }
+        if (1 === preg_match(self::PROSE_OPEN_PATTERN, $body, $m)) {
+            $downwards = \in_array(strtolower($m[2]), ['prior', 'earlier', 'older', 'below'], true);
+            $intervals = self::pair([['op' => $downwards ? '<=' : '>=', 'version' => ComparableVersion::fromString($m[1])]]);
+            if ([] !== $intervals) {
+                return new self($intervals, $raw, null);
+            }
+        }
+        if (1 === preg_match(self::RANGE_WORDS_PATTERN, $body) || preg_match_all(self::BARE_VERSION_PATTERN, $body) > 1) {
+            return new self([], $raw, $raw);
+        }
+
         foreach ([self::PREFIXED_VERSION_PATTERN, self::BARE_VERSION_PATTERN] as $pattern) {
             if (1 === preg_match($pattern, $body, $m)) {
                 $version = ComparableVersion::fromString($m[1]);
@@ -90,6 +148,35 @@ final readonly class VersionRange
         }
 
         return new self([], $raw, $raw);
+    }
+
+    /**
+     * The canonical form (CSAF 2.0 §3.1.4.2 → purl `vers`): constraints joined by `|`, each an
+     * optional comparator and a version; without a comparator the constraint is equality (#353 —
+     * Schneider's `vers:intdot/1.0.0|1.0.1` lists two versions, the shape of the example in the
+     * standard). One constraint that does not read makes the whole range unreadable: dropping it
+     * would narrow the range silently.
+     *
+     * The numeric version decides; what follows it is not compared. An exclusive upper bound with
+     * such a rest becomes inclusive: `<16.2 HF003` lies above 16.2, so 16.2 itself is affected —
+     * read as `<16.2` it was not.
+     */
+    private static function fromVers(string $body, string $raw): self
+    {
+        $constraints = [];
+        foreach (explode('|', $body) as $part) {
+            if (1 !== preg_match(self::VERS_CONSTRAINT_PATTERN, trim($part), $m)) {
+                return new self([], $raw, $raw);
+            }
+            $op = '' !== $m[1] ? $m[1] : '=';
+            if ('<' === $op && '' !== trim($m[3])) {
+                $op = '<=';
+            }
+            $constraints[] = ['op' => $op, 'version' => ComparableVersion::fromString($m[2])];
+        }
+        $intervals = self::pair($constraints);
+
+        return [] === $intervals ? new self([], $raw, $raw) : new self($intervals, $raw, null);
     }
 
     /**
@@ -163,6 +250,7 @@ final readonly class VersionRange
      * Does the inventory's prefix interval overlap any interval of this range?
      *
      * Inventory `7.6` is [7.6, 7.7). Advisory `<7.6.4` is (-∞, 7.6.4): they overlap → affected.
+     * Advisory `<=1.4` is (-∞, 1.5): inventory 1.4.2 is affected.
      * Advisory `<7.4.9` does not reach 7.6 → not affected. Inventory `7.6.5` is [7.6.5, 7.6.6)
      * and lies past `<7.6.4` → not affected.
      */
@@ -179,10 +267,13 @@ final readonly class VersionRange
             if (null !== $interval['lower'] && $interval['lower']->compareTo($invUpper) >= 0) {
                 continue;
             }
-            // The advisory's upper bound must lie above (or, if inclusive, on) the inventory's lower bound.
+            // The advisory's upper bound must lie above the inventory's lower bound. An inclusive
+            // bound covers its prefix interval (#353): `<=1.4` reaches 1.4.2, just as a stated
+            // `1.4` (single()) and `=1.4` do — the precision of the bound is the vendor's, and
+            // reading it as 1.4.0 would miss every patch release of the named line.
             if (null !== $interval['upper']) {
-                $cmp = $interval['upper']->compareTo($invLower);
-                if ($cmp < 0 || (0 === $cmp && !$interval['upperInclusive'])) {
+                $upper = $interval['upperInclusive'] ? $interval['upper']->prefixUpperBound() : $interval['upper'];
+                if ($upper->compareTo($invLower) <= 0) {
                     continue;
                 }
             }

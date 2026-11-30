@@ -11,6 +11,8 @@ namespace App\Repository;
 
 use App\Entity\CsafDocumentRecord;
 use App\Enum\CsafDocumentOutcome;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -19,6 +21,12 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class CsafDocumentRecordRepository extends ServiceEntityRepository
 {
+    /**
+     * Instants in plain SQL carry their offset (#351): without one PostgreSQL reads the string in
+     * the session time zone (`PGTZ`), which need not be the PHP one.
+     */
+    private const string SQL_INSTANT = 'Y-m-d H:i:sP';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, CsafDocumentRecord::class);
@@ -32,13 +40,13 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
      * flush time for rows that are only compared. The runner loads the few records it actually
      * changes with findOneByDocument().
      *
-     * @return array<string, array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable}>
+     * @return array<string, array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable, docId: ?string, docVersion: ?string}>
      */
     public function findHandled(string $providerKey): array
     {
-        /** @var list<array{url: string, feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable}> $rows */
+        /** @var list<array{url: string, feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable, docId: ?string, docVersion: ?string}> $rows */
         $rows = $this->createQueryBuilder('r')
-            ->select('r.url, r.feedUpdated, r.outcome, r.attempts, r.contentChangedAt')
+            ->select('r.url, r.feedUpdated, r.outcome, r.attempts, r.contentChangedAt, r.docId, r.docVersion')
             ->andWhere('r.providerKey = :providerKey')
             ->setParameter('providerKey', $providerKey)
             ->orderBy('r.url', \SortDirection::Ascending)
@@ -75,7 +83,7 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
         $deleted = $this->getEntityManager()->createQueryBuilder()
             ->delete(CsafDocumentRecord::class, 'r')
             ->andWhere('r.feedUpdated < :horizon')
-            ->setParameter('horizon', $horizon->setTimezone(new \DateTimeZone('UTC')))
+            ->setParameter('horizon', $horizon, Types::DATETIMETZ_IMMUTABLE)
             ->getQuery()
             ->execute();
 
@@ -84,29 +92,32 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
 
     /**
      * Read-volume figures per provider for /import-status and provider-list (#319), in one query:
-     * documents handled since $recentSince, of those processed (handed to the upserter), and the
-     * documents currently failing (still retried) or given up. Providers without records are
-     * absent from the result.
+     * documents handled since $recentSince, of those evaluated (handed to the upserter) and, of
+     * those, with no affected product (#354), and the documents currently failing (still retried)
+     * or given up. Providers without records are absent from the result.
      *
-     * @return array<string, array{handledRecently: int, processedRecently: int, failing: int, givenUp: int}>
+     * @return array<string, array{handledRecently: int, processedRecently: int, noAffectedRecently: int, failing: int, givenUp: int}>
      */
     public function figuresByProvider(\DateTimeImmutable $recentSince, int $maxAttempts): array
     {
-        /** @var list<array{provider_key: string, handled_recently: int|string, processed_recently: int|string, failing: int|string, given_up: int|string}> $rows */
+        /** @var list<array{provider_key: string, handled_recently: int|string, processed_recently: int|string, no_affected_recently: int|string, failing: int|string, given_up: int|string}> $rows */
         $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
             'SELECT provider_key,
                     COUNT(*) FILTER (WHERE handled_at >= :recentSince) AS handled_recently,
-                    COUNT(*) FILTER (WHERE handled_at >= :recentSince AND outcome = :processed) AS processed_recently,
+                    COUNT(*) FILTER (WHERE handled_at >= :recentSince AND outcome IN (:evaluated)) AS processed_recently,
+                    COUNT(*) FILTER (WHERE handled_at >= :recentSince AND outcome = :noAffected) AS no_affected_recently,
                     COUNT(*) FILTER (WHERE outcome = :failed AND attempts < :maxAttempts) AS failing,
                     COUNT(*) FILTER (WHERE outcome = :failed AND attempts >= :maxAttempts) AS given_up
                FROM csaf_document_record
            GROUP BY provider_key',
             [
-                'recentSince' => $recentSince->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
-                'processed' => CsafDocumentOutcome::Processed->value,
+                'recentSince' => $recentSince->format(self::SQL_INSTANT),
+                'evaluated' => array_map(static fn (CsafDocumentOutcome $o): string => $o->value, CsafDocumentOutcome::EVALUATED),
+                'noAffected' => CsafDocumentOutcome::NoAffected->value,
                 'failed' => CsafDocumentOutcome::Failed->value,
                 'maxAttempts' => $maxAttempts,
             ],
+            ['evaluated' => ArrayParameterType::STRING],
         );
 
         $figures = [];
@@ -114,6 +125,7 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
             $figures[$row['provider_key']] = [
                 'handledRecently' => (int) $row['handled_recently'],
                 'processedRecently' => (int) $row['processed_recently'],
+                'noAffectedRecently' => (int) $row['no_affected_recently'],
                 'failing' => (int) $row['failing'],
                 'givenUp' => (int) $row['given_up'],
             ];
@@ -157,7 +169,7 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
             ->andWhere('r.providerKey = :providerKey')
             ->andWhere('r.feedUpdated >= :since')
             ->setParameter('providerKey', $providerKey)
-            ->setParameter('since', $since->setTimezone(new \DateTimeZone('UTC')))
+            ->setParameter('since', $since, Types::DATETIMETZ_IMMUTABLE)
             ->getQuery()
             ->execute();
 
@@ -177,8 +189,7 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
     public function insertHandledWithoutDownload(string $providerKey, array $entries, \DateTimeImmutable $handledAt): int
     {
         $connection = $this->getEntityManager()->getConnection();
-        $utc = new \DateTimeZone('UTC');
-        $handled = $handledAt->setTimezone($utc)->format('Y-m-d H:i:s');
+        $handled = $handledAt->format(self::SQL_INSTANT);
         $inserted = 0;
 
         foreach (array_chunk($entries, 500) as $chunk) {
@@ -190,7 +201,7 @@ class CsafDocumentRecordRepository extends ServiceEntityRepository
                     $params,
                     $providerKey,
                     $entry['url'],
-                    $entry['updated']->setTimezone($utc)->format('Y-m-d H:i:s'),
+                    $entry['updated']->format(self::SQL_INSTANT),
                     $handled,
                     CsafDocumentOutcome::Processed->value,
                 );

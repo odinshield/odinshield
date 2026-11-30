@@ -28,3 +28,12 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 André Gommlich, www.odinshield.net"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Third-party files kept verbatim in the repository. Litepicker 2.0.12 is the unchanged
+# dist/litepicker.js from the npm tarball (sha1 7b583024ddddbd04849036bda28e3f1b8b4ef8f3):
+# the jsDelivr +esm build that importmap:require would fetch is truncated (#346).
+[[annotations]]
+path = "assets/lib/litepicker/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2019-2021 Rinat G."
+SPDX-License-Identifier = "MIT"

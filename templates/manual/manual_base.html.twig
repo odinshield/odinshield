@@ -6,12 +6,13 @@
 {# SEC-M08: _theme always passes through the ['light','dark'] allowlist or comes from a DB enum — safe in HTML attribute #}
 {% set _theme_cookie = app.request.cookies.get('theme') %}
 {% set _theme = _theme_cookie in ['light', 'dark'] ? _theme_cookie : (app.user and app.user.theme ? app.user.theme.value : null) %}
-<html lang="{{ app.request.locale }}"{% if _theme %} data-bs-theme="{{ _theme }}"{% endif %}>
+<html lang="{{ app.request.locale }}" data-bs-theme-base="slate" data-bs-theme-primary="blue"{% if _theme %} data-bs-theme="{{ _theme }}"{% endif %}>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{% block title %}{{ 'title'|trans({}, 'manual') }} – OdinShield{% endblock %}</title>
-        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon">
+        <link rel="icon" href="{{ asset('img/odinshield.svg') }}" type="image/svg+xml">
+        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon" sizes="any">
         {% if not _theme %}
             {# L21: first visit without a theme cookie/user preference — honour the OS
                prefers-color-scheme so the manual matches a dark app instead of flashing light.
@@ -84,8 +85,8 @@
                 <div class="manual-drawer-header">
                     <div class="manual-drawer-pretitle">{{ 'title'|trans({}, 'manual') }}</div>
                     <a href="{{ path('app_manual_page', {slug: 'erste-schritte'}) }}" class="manual-drawer-brand">
-                        <img src="{{ asset('img/odinshield.webp') }}" alt="">
-                        OdinShield
+                        <img src="{{ asset('img/odinshield.svg') }}" alt="">
+                        <span>Odin<span class="manual-drawer-brand-accent">Shield</span></span>
                     </a>
                 </div>
 

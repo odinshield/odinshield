@@ -27,7 +27,16 @@ final class CsafDocumentParser
 {
     public const int SKIP_NON_FINAL = 1;
 
+    /**
+     * 2.1 is accepted although OASIS has it only as Committee Specification (`cs01`) and BSI
+     * TR-03191 §3 binds vendors to OASIS Standard versions (#357): rejecting it would drop an
+     * early adopter's advisories outright, and the fields read here are the same in both. When a
+     * provider ships 2.1, check `metrics` (CVSS v4) and the new product statuses (#356).
+     */
     private const array SUPPORTED_VERSIONS = ['2.0', '2.1'];
+
+    /** Relationship categories whose joined product is matched (#352). */
+    private const array RESOLVED_RELATIONSHIPS = ['installed_on', 'installed_with'];
 
     public function __construct(
         private readonly CpeTokenParser $cpeTokenParser = new CpeTokenParser(),
@@ -232,11 +241,8 @@ final class CsafDocumentParser
     /**
      * Product identity and version per product id (#134).
      *
-     * Only `branches` and `full_product_names` are read. `relationships` (a package *on* a
-     * platform — Red Hat's model) are deliberately not flattened (D9): the relationship product
-     * carries no version of its own that could be compared, and matching the platform alone
-     * would report every RHEL advisory against a single inventory row. Ids that only exist as
-     * relationships therefore never resolve and the advisory yields nothing.
+     * `branches` and `full_product_names` first, then the relationships of the categories in
+     * {@see self::RESOLVED_RELATIONSHIPS} (#352, revising D9).
      *
      * @param array<string, mixed> $productTree
      *
@@ -247,8 +253,64 @@ final class CsafDocumentParser
         $out = [];
         $this->collectFromFullProductNames($productTree['full_product_names'] ?? [], $out);
         $this->walkBranches($productTree['branches'] ?? [], ['vendor' => null, 'product' => null, 'version' => null], $out);
+        $this->resolveRelationships($productTree['relationships'] ?? [], $out);
 
         return $out;
+    }
+
+    /**
+     * BSI TR-03191 §4.4 has hardware and software listed separately and joined by a relationship
+     * (usually `installed_on`); the vulnerabilities then name only the joined product. SICK and
+     * Schneider do exactly that — measured 2026-11-30, 7 of 10 and 2 of 10 of their newest
+     * advisories named their affected products *only* that way, and the import found nothing in
+     * them. D9 had excluded relationships for Red Hat's package-on-platform model alone.
+     *
+     * The joined product takes the component's identity and range (the firmware with `< 5.4.0`)
+     * plus, as a second identity, the platform with that same range (the device, whose inventory
+     * version is its firmware). Only the categories that mean "this software runs on that
+     * product"; Red Hat's `default_component_of` stays unresolved — its package versions do not
+     * compare with a platform inventory (#320).
+     *
+     * @param array<int, array<string, mixed>>|mixed $relationships
+     * @param array<string, CsafProduct>             $out
+     */
+    private function resolveRelationships(mixed $relationships, array &$out): void
+    {
+        if (!\is_array($relationships)) {
+            return;
+        }
+        foreach ($relationships as $relationship) {
+            if (!\is_array($relationship) || !\in_array($relationship['category'] ?? null, self::RESOLVED_RELATIONSHIPS, true)) {
+                continue;
+            }
+            $joined = $relationship['full_product_name'] ?? null;
+            $id = \is_array($joined) ? (string) ($joined['product_id'] ?? '') : '';
+            $component = $out[(string) ($relationship['product_reference'] ?? '')] ?? null;
+            if ('' === $id || isset($out[$id]) || null === $component) {
+                continue;
+            }
+            $name = (string) ($joined['name'] ?? $id);
+            $platform = $out[(string) ($relationship['relates_to_product_reference'] ?? '')] ?? null;
+
+            $out[$id] = new CsafProduct(
+                productId: $id,
+                name: $name,
+                vendorToken: $component->vendorToken,
+                productToken: $component->productToken,
+                range: $component->range,
+                rawVersionText: $component->rawVersionText,
+                cpe: $component->cpe,
+                asPlatform: null === $platform ? null : new CsafProduct(
+                    productId: $id,
+                    name: $name,
+                    vendorToken: $platform->vendorToken,
+                    productToken: $platform->productToken,
+                    range: $component->range,
+                    rawVersionText: $component->rawVersionText,
+                    cpe: $platform->cpe,
+                ),
+            );
+        }
     }
 
     /**
@@ -294,6 +356,11 @@ final class CsafDocumentParser
      * without CPE takes that pair instead of the branch names. That keeps BSI's "Open Source" /
      * "OPNsense" range node on the same identity (`opnsense`/`opnsense`) as its fixed sibling
      * with `cpe:/a:opnsense:opnsense:26.1.8` — the version bound still comes from its own name.
+     *
+     * Checked against 72 current documents of all providers plus 60 BSI ones (#357, 2026-11-30):
+     * 211 leaves took a sibling identity, none wrongly. Requiring the leaf's name to mention the
+     * product would have broken four correct ones — renamed products such as "integrated Dell
+     * Remote Access Controller" (`dell/idrac`) and "IBM Storage Scale" (`ibm/spectrum_scale`).
      *
      * @param array<int, array<string, mixed>>|mixed                              $branches
      * @param array{vendor: string|null, product: string|null, version: string|null} $context
@@ -429,8 +496,10 @@ final class CsafDocumentParser
     }
 
     /**
-     * Only `known_affected` (plus `first_affected`) is evaluated on the affected side (D8);
-     * `under_investigation` is ignored. `known_not_affected` is carried along only so the upserter
+     * `known_affected`, `first_affected` and `last_affected` are the affected side (D8, #353).
+     * `under_investigation` is carried separately: the upserter reports it fail-open with its own
+     * reason (#353; BSI TR-03191 §4.5 has vendors publish exactly that status within 48 hours of a
+     * BSI warning). `known_not_affected` is carried along only so the upserter
      * can flag a vendor's later correction on an existing entry (#57) — it never creates a row. `fixed`/`first_fixed` feed the
      * fix note. The former BSI "-fixed sibling" heuristic is gone: the fix version now comes from
      * the affected range's upper bound (`<7.6.4` → fixed from 7.6.4), which is what the document
@@ -458,11 +527,14 @@ final class CsafDocumentParser
             $productStatus = \is_array($v['product_status'] ?? null) ? $v['product_status'] : [];
             $knownAffected = $this->stringList($productStatus['known_affected'] ?? []);
             $firstAffected = $this->stringList($productStatus['first_affected'] ?? []);
+            $lastAffected = $this->stringList($productStatus['last_affected'] ?? []);
             $fixed = $this->stringList($productStatus['fixed'] ?? []);
             $firstFixed = $this->stringList($productStatus['first_fixed'] ?? []);
             $knownNotAffected = $this->stringList($productStatus['known_not_affected'] ?? []);
+            $underInvestigation = $this->stringList($productStatus['under_investigation'] ?? []);
 
-            $affectedIds = array_values(array_unique([...$knownAffected, ...$firstAffected]));
+            // #353: `last_affected` is affected (CSAF 2.0 §3.2.3.9) — Open-Xchange and KUNBUS use it.
+            $affectedIds = array_values(array_unique([...$knownAffected, ...$firstAffected, ...$lastAffected]));
             $fixedIds = array_values(array_unique([...$fixed, ...$firstFixed]));
 
             $cvssScore = $this->extractCvssScore($v['scores'] ?? []);
@@ -479,6 +551,7 @@ final class CsafDocumentParser
                 notes: $notes,
                 remediations: $remediations,
                 knownNotAffectedProductIds: array_values(array_unique($knownNotAffected)),
+                underInvestigationProductIds: array_values(array_diff(array_unique($underInvestigation), $affectedIds)),
             );
         }
 
@@ -516,9 +589,16 @@ final class CsafDocumentParser
         // WORST (max) base score per version, not whichever happens to come last in the array.
         $v31 = null;
         $v30 = null;
+        $v2 = null;
         foreach ($scores as $entry) {
             if (!\is_array($entry)) {
                 continue;
+            }
+            // #356: CVSS v2 only as a fallback when no v3 score exists — its bands differ (no
+            // Critical), but a v2-only advisory used to get no score at all and could fall under
+            // the severity threshold unseen.
+            if (\is_array($entry['cvss_v2'] ?? null) && is_numeric($score = $entry['cvss_v2']['baseScore'] ?? null)) {
+                $v2 = null === $v2 ? (float) $score : max($v2, (float) $score);
             }
             if (isset($entry['cvss_v3_1']) && \is_array($entry['cvss_v3_1'])) {
                 $score = $entry['cvss_v3_1']['baseScore'] ?? null;
@@ -543,7 +623,7 @@ final class CsafDocumentParser
             }
         }
 
-        return $v31 ?? $v30;
+        return $v31 ?? $v30 ?? $v2;
     }
 
     /**

@@ -26,6 +26,9 @@ use App\Service\Csaf\Fetcher\ProviderMetadataFetcher;
 use App\Service\Csaf\Fetcher\RolieFeedReader;
 use App\Service\Csaf\Ledger\DocumentLedger;
 use App\Service\Csaf\Parser\CsafDocumentParser;
+use App\Service\Csaf\Signature\OpenPgpKeyring;
+use App\Service\Csaf\Signature\OpenPgpSignatureVerifier;
+use App\Service\Csaf\Signature\SignatureVerdict;
 use App\Service\Csaf\Upserter\VulnerabilityUpserter;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
@@ -47,7 +50,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * @phpstan-import-type HandledRow from DocumentLedger
  *
- * @phpstan-type ProviderStats array{processed: int, imported: int, updated: int, fixAvailable: int, skipped: int, rebuildSkipped: int, failed: int, deferred: int, givenUp: int}
+ * @phpstan-type ProviderStats array{processed: int, imported: int, updated: int, fixAvailable: int, skipped: int, rebuildSkipped: int, failed: int, deferred: int, givenUp: int, unsettled: int, hashMismatches: int, signatureFailures: int}
+ * @phpstan-type UpsertStats array{imported: int, updated: int, fixAvailable: int, skipped: int, outcome: CsafDocumentOutcome}
+ * @phpstan-type DocumentResult array{stats: UpsertStats|null, error: ?string, rebuildOnly: bool, docId: ?string, docVersion: ?string, contentChangedAt: ?\DateTimeImmutable, hashMismatch: bool, signatureInvalid: bool}
  */
 final readonly class CsafImportRunner
 {
@@ -88,6 +93,12 @@ final readonly class CsafImportRunner
         private int $maxDocumentsPerProviderRun,
         #[Autowire('%app.csaf.memory_limit%')]
         private string $memoryLimit = '',
+        #[Autowire('%app.csaf.verify_hashes%')]
+        private bool $verifyHashes = false,
+        /** #358: null (hand-built test runners) or `app.csaf.verify_signatures: false` = no check. */
+        #[Autowire('%app.csaf.verify_signatures%')]
+        private bool $verifySignatures = false,
+        private ?OpenPgpSignatureVerifier $signatureVerifier = null,
     ) {
     }
 
@@ -304,7 +315,7 @@ final readonly class CsafImportRunner
      */
     public function runForProvider(CsafProviderState $state, array $allSoftware): array
     {
-        $stats = ['processed' => 0, 'imported' => 0, 'updated' => 0, 'fixAvailable' => 0, 'skipped' => 0, 'rebuildSkipped' => 0, 'failed' => 0, 'deferred' => 0, 'givenUp' => 0];
+        $stats = ['processed' => 0, 'imported' => 0, 'updated' => 0, 'fixAvailable' => 0, 'skipped' => 0, 'rebuildSkipped' => 0, 'failed' => 0, 'deferred' => 0, 'givenUp' => 0, 'unsettled' => 0, 'hashMismatches' => 0, 'signatureFailures' => 0];
 
         try {
             $fetchStartedAt = new \DateTimeImmutable();
@@ -379,16 +390,33 @@ final readonly class CsafImportRunner
             $ledgerSince = $state->getLedgerSince();
             $contentFloor = null !== $ledgerSince && $ledgerSince > $horizon ? $ledgerSince : $horizon;
 
+            // #358: the provider's signing keys, once per run and only when something is downloaded.
+            $keyring = $this->verifySignatures && null !== $this->signatureVerifier && [] !== $pending
+                ? $this->signatureVerifier->loadKeyring($state->getProviderKey(), $state->getProviderMetadataUrl())
+                : null;
+
             $handledSinceFlush = 0;
+            $settled = [];
             foreach ($pending as $entry) {
                 $known = $handled[$entry['url']] ?? null;
                 $result = $this->processOneDocument(
                     $state,
                     $entry['url'],
                     $allSoftware,
+                    $known,
                     DocumentLedger::seenContentUpTo($known, $contentFloor),
+                    $keyring,
                 );
                 $this->recordOutcome($state->getProviderKey(), $entry, null !== $known, $result);
+                if (null === $result['error']) {
+                    $settled[] = $entry;
+                }
+                if ($result['hashMismatch']) {
+                    ++$stats['hashMismatches'];
+                }
+                if ($result['signatureInvalid']) {
+                    ++$stats['signatureFailures'];
+                }
 
                 if (null !== $result['error']) {
                     ++$stats['failed'];
@@ -412,6 +440,11 @@ final readonly class CsafImportRunner
                     $handledSinceFlush = 0;
                 }
             }
+
+            $stats['unsettled'] = $this->countUnsettled($state, $settled);
+            $state->setUnsettledDocuments($stats['unsettled']);
+            $state->setHashMismatches($stats['hashMismatches']);
+            $state->setSignatureFailures($stats['signatureFailures']);
 
             if ($stats['deferred'] > 0) {
                 // Not an error: the provider had more pending documents than one run may spend on
@@ -475,6 +508,39 @@ final readonly class CsafImportRunner
     }
 
     /**
+     * Self-check (#354): does the ledger come to rest? Every document this run handled without
+     * error must, read back from the database, no longer be pending against the stamp it was
+     * handled at. One that still is will be read again on every run — the shape of #351 (zone-less
+     * columns under Europe/Berlin, microsecond stamps), where each run re-read the same 750
+     * documents and reported success. Logged as a warning and shown on /import-status.
+     *
+     * @param list<array{url: string, updated: \DateTimeImmutable}> $settled
+     */
+    private function countUnsettled(CsafProviderState $state, array $settled): int
+    {
+        if ([] === $settled) {
+            return 0;
+        }
+
+        $this->em()->flush();
+        $readBack = $this->documentRecordRepository->findHandled($state->getProviderKey());
+        $unsettled = DocumentLedger::pending($settled, $readBack, $this->maxDocumentAttempts)['pending'];
+        if ([] !== $unsettled) {
+            $this->logger->warning('CSAF ledger does not settle: handled documents are still pending when read back and will be read again every run', [
+                'providerKey' => $state->getProviderKey(),
+                'count' => \count($unsettled),
+                'examples' => array_map(
+                    static fn (array $e): string => \sprintf('%s @ %s, recorded %s', $e['url'], $e['updated']->format('Y-m-d\TH:i:s.uP'), ($readBack[$e['url']]['feedUpdated'] ?? null)?->format('Y-m-d\TH:i:s.uP') ?? 'none'),
+                    \array_slice($unsettled, 0, 3),
+                ),
+                'phpTimezone' => date_default_timezone_get(),
+            ]);
+        }
+
+        return \count($unsettled);
+    }
+
+    /**
      * First ledger run of a provider (#319): records every entry older than the old watermark
      * minus 24 hours as handled without downloading it — the old regime has read those. Without
      * this the first run would re-read the whole horizon (Red Hat: about 25k documents, 34 runs at
@@ -525,8 +591,8 @@ final readonly class CsafImportRunner
     }
 
     /**
-     * @param array{url: string, updated: \DateTimeImmutable}                                                                                                                                                       $entry
-     * @param array{stats: array{imported: int, updated: int, fixAvailable: int, skipped: int}|null, error: ?string, rebuildOnly: bool, docId: ?string, docVersion: ?string, contentChangedAt: ?\DateTimeImmutable} $result
+     * @param array{url: string, updated: \DateTimeImmutable} $entry
+     * @param DocumentResult                                 $result
      */
     private function recordOutcome(string $providerKey, array $entry, bool $known, array $result): void
     {
@@ -546,7 +612,7 @@ final readonly class CsafImportRunner
         $outcome = match (true) {
             $result['rebuildOnly'] => CsafDocumentOutcome::Rebuild,
             null === $result['stats'] => CsafDocumentOutcome::Skipped,
-            default => CsafDocumentOutcome::Processed,
+            default => $result['stats']['outcome'],
         };
         if (null === $record) {
             $this->em()->persist(CsafDocumentRecord::handled($providerKey, $entry['url'], $entry['updated'], $now, $outcome, $result['docId'], $result['docVersion'], $result['contentChangedAt']));
@@ -559,19 +625,26 @@ final readonly class CsafImportRunner
      * Fetch, parse and upsert a single CSAF document. The result discriminates four outcomes, each
      * of which becomes the document's ledger record:
      * - `error` set           → fetch/parse error; the document stays pending and is retried.
-     * - `rebuildOnly = true`  → the provider re-published the document without changing it (#98);
-     *                           counted separately so the noise stays visible.
+     * - `rebuildOnly = true`  → the provider re-published the document without changing it: the
+     *                           same `tracking.version` as last read (#355), or — for providers
+     *                           that rebuild without a version bump — a revision history whose last
+     *                           substantive change was already read (#98). Counted separately so
+     *                           the noise stays visible.
      * - `stats = null`        → intentionally skipped (e.g. a non-final document).
-     * - `stats = array`       → processed; upsert statistics to accumulate.
+     * - `stats = array`       → evaluated; upsert statistics to accumulate, `stats.outcome` is
+     *                           the record's (processed / no match / no affected / below
+     *                           threshold, #354).
      *
      * @param list<Software> $allSoftware
+     * @param HandledRow|null $known the document's ledger record, if any
      * @param ?\DateTimeImmutable $seenContentUpTo content changed up to here was already read (DocumentLedger::seenContentUpTo())
+     * @param ?OpenPgpKeyring     $keyring         the provider's signing keys; null = no signature check (#358)
      *
-     * @return array{stats: array{imported: int, updated: int, fixAvailable: int, skipped: int}|null, error: ?string, rebuildOnly: bool, docId: ?string, docVersion: ?string, contentChangedAt: ?\DateTimeImmutable}
+     * @return DocumentResult
      */
-    private function processOneDocument(CsafProviderState $state, string $documentUrl, array $allSoftware, ?\DateTimeImmutable $seenContentUpTo): array
+    private function processOneDocument(CsafProviderState $state, string $documentUrl, array $allSoftware, ?array $known, ?\DateTimeImmutable $seenContentUpTo, ?OpenPgpKeyring $keyring = null): array
     {
-        $none = ['stats' => null, 'error' => null, 'rebuildOnly' => false, 'docId' => null, 'docVersion' => null, 'contentChangedAt' => null];
+        $none = ['stats' => null, 'error' => null, 'rebuildOnly' => false, 'docId' => null, 'docVersion' => null, 'contentChangedAt' => null, 'hashMismatch' => false, 'signatureInvalid' => false];
 
         try {
             $response = $this->httpClient->request('GET', $documentUrl, [
@@ -587,6 +660,21 @@ final readonly class CsafImportRunner
             ]);
 
             return ['error' => 'Fetch failed: '.$e->getMessage()] + $none;
+        }
+
+        $none['hashMismatch'] = $this->verifyHashes && false === $this->hashMatches($state, $documentUrl, $payload);
+        if (null !== $keyring && null !== $this->signatureVerifier) {
+            // #358: like the hash, a warning and a count until measured across all instances —
+            // not a failure, the document is still imported.
+            $signature = $this->signatureVerifier->verify($keyring, $documentUrl, $payload);
+            if (SignatureVerdict::Invalid === $signature['verdict']) {
+                $none['signatureInvalid'] = true;
+                $this->logger->warning('CSAF document signature does not verify — imported anyway, check the provider', [
+                    'providerKey' => $state->getProviderKey(),
+                    'url' => $documentUrl,
+                    'detail' => $signature['detail'],
+                ]);
+            }
         }
 
         try {
@@ -615,6 +703,21 @@ final readonly class CsafImportRunner
             'contentChangedAt' => $advisory->lastContentChangeAt ?? $advisory->currentReleaseDate,
         ] + $none;
 
+        // #355: a new feed stamp only triggers the download. The same version as last read means
+        // nothing changed (CSAF 2.0 §3.1.11, TR-03191 §4.6) — no new match, no new note. A provider
+        // that re-stamps an unchanged document therefore does not re-match it against today's
+        // inventory; `odinshield:csaf:rewind` forgets the record when that is wanted.
+        if (DocumentLedger::isUnchangedVersion($known, $advisory->documentId, $advisory->version)) {
+            $this->logger->debug('CSAF document skipped (same tracking.version as last read)', [
+                'providerKey' => $state->getProviderKey(),
+                'url' => $documentUrl,
+                'version' => $advisory->version,
+            ]);
+
+            // The stored content change stays: this download read nothing new.
+            return ['rebuildOnly' => true, 'contentChangedAt' => null] + $parsed;
+        }
+
         // #98: the provider re-published this document without touching its content — the
         // revision history says the last substantive change is one we have already read (#319:
         // per the ledger record, no longer per a watermark). Skipping here saves the expensive
@@ -631,6 +734,43 @@ final readonly class CsafImportRunner
         }
 
         return ['stats' => $this->upserter->upsertAdvisory($advisory, $allSoftware)] + $parsed;
+    }
+
+    /**
+     * #358: the document against the hash file next to it (CSAF 2.0 requirement 18: the URL plus
+     * `.sha512`, else `.sha256`). True = matches, false = differs, null = no hash file readable
+     * (not required of every provider; a failing hash request is no document failure). Measured
+     * 2026-11-30: all 11 providers publish `.sha512` (Red Hat only `.sha256`), all matched.
+     */
+    private function hashMatches(CsafProviderState $state, string $documentUrl, string $payload): ?bool
+    {
+        foreach (['sha512', 'sha256'] as $algorithm) {
+            try {
+                $response = $this->httpClient->request('GET', $documentUrl.'.'.$algorithm, ['timeout' => $this->httpTimeoutSeconds]);
+                if (200 !== $response->getStatusCode()) {
+                    continue;
+                }
+                // "<hex>  <file name>" (sha512sum format) or the bare hex digest.
+                $expected = strtolower((string) strtok(trim($response->getContent()), " \t\r\n"));
+            } catch (HttpExceptionInterface) {
+                continue;
+            }
+            if (1 !== preg_match('/^[0-9a-f]+$/', $expected) || \strlen($expected) !== \strlen(hash($algorithm, ''))) {
+                continue;
+            }
+            if (hash_equals($expected, hash($algorithm, $payload))) {
+                return true;
+            }
+            $this->logger->warning('CSAF document does not match its published hash — imported anyway, check the provider', [
+                'providerKey' => $state->getProviderKey(),
+                'url' => $documentUrl,
+                'algorithm' => $algorithm,
+            ]);
+
+            return false;
+        }
+
+        return null;
     }
 
     private function handleProviderFailure(CsafProviderState $state, \Throwable $e): void

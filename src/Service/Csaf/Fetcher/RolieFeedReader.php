@@ -11,6 +11,9 @@ namespace App\Service\Csaf\Fetcher;
 
 use App\Service\Csaf\Exception\CsafFetchException;
 use App\Service\Csaf\Exception\CsafParseException;
+use App\Service\Csaf\Ledger\DocumentLedger;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -24,6 +27,7 @@ final readonly class RolieFeedReader
         private HttpClientInterface $httpClient,
         #[Autowire('%app.csaf.http_timeout_seconds%')]
         private int $timeoutSeconds = 30,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -44,16 +48,16 @@ final readonly class RolieFeedReader
         }
 
         if (str_contains($contentType, 'json') || str_starts_with(trim($payload), '{')) {
-            return $this->parseJsonFeed($payload, $since);
+            return $this->parseJsonFeed($payload, $since, $feedUrl);
         }
 
-        return $this->parseAtomFeed($payload, $since);
+        return $this->parseAtomFeed($payload, $since, $feedUrl);
     }
 
     /**
      * @return list<array{url: string, updated: \DateTimeImmutable}>
      */
-    private function parseJsonFeed(string $payload, ?\DateTimeImmutable $since): array
+    private function parseJsonFeed(string $payload, ?\DateTimeImmutable $since, string $feedUrl): array
     {
         try {
             /** @var array<string, mixed> $data */
@@ -77,7 +81,7 @@ final readonly class RolieFeedReader
                 continue;
             }
             $updatedRaw = (string) ($entry['updated'] ?? '');
-            $updated = $this->parseDate($updatedRaw);
+            $updated = $this->parseDate($updatedRaw, $feedUrl);
             if (null !== $since && $updated < $since) {
                 continue;
             }
@@ -93,7 +97,7 @@ final readonly class RolieFeedReader
     /**
      * @return list<array{url: string, updated: \DateTimeImmutable}>
      */
-    private function parseAtomFeed(string $payload, ?\DateTimeImmutable $since): array
+    private function parseAtomFeed(string $payload, ?\DateTimeImmutable $since, string $feedUrl): array
     {
         $previous = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($payload);
@@ -105,7 +109,7 @@ final readonly class RolieFeedReader
         $out = [];
         foreach ($xml->entry ?? [] as $entry) {
             $updatedRaw = (string) ($entry->updated ?? '');
-            $updated = $this->parseDate($updatedRaw);
+            $updated = $this->parseDate($updatedRaw, $feedUrl);
             if (null !== $since && $updated < $since) {
                 continue;
             }
@@ -129,16 +133,25 @@ final readonly class RolieFeedReader
         return $out;
     }
 
-    private function parseDate(string $iso): \DateTimeImmutable
+    /**
+     * Fractions of a second are cut to the ledger's precision (#351). An empty or unreadable stamp
+     * becomes the epoch, which drops the entry behind the retention horizon — logged since #354,
+     * because until then such a document disappeared without a trace.
+     */
+    private function parseDate(string $iso, string $feedUrl): \DateTimeImmutable
     {
-        if ('' === $iso) {
-            return new \DateTimeImmutable('@0');
-        }
         try {
-            return new \DateTimeImmutable($iso);
+            if ('' !== $iso) {
+                return DocumentLedger::wholeSeconds(new \DateTimeImmutable($iso));
+            }
         } catch (\Exception) {
-            return new \DateTimeImmutable('@0');
         }
+        $this->logger->warning('ROLIE feed entry without a readable "updated" stamp — the entry is skipped', [
+            'feedUrl' => $feedUrl,
+            'updated' => $iso,
+        ]);
+
+        return new \DateTimeImmutable('@0');
     }
 
     /**

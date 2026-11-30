@@ -22,7 +22,20 @@ export default class extends Controller {
             autoApply: true,
         });
 
-        const dispatchChange = () => this.inputTarget.dispatchEvent(new Event('change', { bubbles: true }));
+        // Litepicker listens to 'change' on its own input and emits 'selected' again;
+        // without the guard the forwarded event loops until the call stack overflows (#346).
+        let dispatching = false;
+        const dispatchChange = () => {
+            if (dispatching) {
+                return;
+            }
+            dispatching = true;
+            try {
+                this.inputTarget.dispatchEvent(new Event('change', { bubbles: true }));
+            } finally {
+                dispatching = false;
+            }
+        };
         this.picker.on('selected', dispatchChange);
         this.picker.on('clear:selection', dispatchChange);
     }
