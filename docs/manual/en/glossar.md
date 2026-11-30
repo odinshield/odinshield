@@ -25,11 +25,11 @@ Terms in OdinShield explained briefly and in plain language.
 
 ## Terms from A to Z
 
-### Asset Group
+### Asset group
 
 A logical group of IT assets (e.g., "Webserver"). Risk properties like criticality and exposure are defined here.
 
-### Audit Trail
+### Audit trail
 
 The change history of the logged objects, every change with person and timestamp – per object on the **History** tab, across all objects in the audit timeline (administrators only, see [Team & Responsibilities](team)).
 
@@ -49,11 +49,11 @@ The "Known Exploited Vulnerabilities" catalogue of the US agency CISA — vulner
 
 The machine-readable format for security advisories from authorities and vendors. OdinShield uses CSAF for automatic import.
 
-### Effective Risk
+### Effective risk
 
 A number (1-480) that describes how urgent a remediation really is. It combines the severity of the gap with the importance of your infrastructure; if the gap is flagged *Actively exploited in the wild*, the value doubles.
 
-### End-of-Life (EOL)
+### End-of-life (EOL)
 
 The date when support for a software ends. OdinShield warns you in advance of this date.
 
@@ -81,7 +81,7 @@ The concrete link between a vulnerability and an asset group. A vulnerability ca
 
 Vulnerabilities and occurrences each have their **own** status. The occurrence status describes the situation per asset group; the vulnerability status describes the overall finding. See the chapter [Manage vulnerabilities](schwachstellen).
 
-## What's Next?
+## What's next
 
 Ready to start? Return to the beginning to take your first steps in OdinShield:
 

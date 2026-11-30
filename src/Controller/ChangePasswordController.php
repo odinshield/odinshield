@@ -11,6 +11,7 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Form\ChangePasswordType;
+use App\Security\DemoAccountLock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ class ChangePasswordController extends AbstractController
         private readonly UserPasswordHasherInterface $passwordHasher,
         #[Autowire(service: 'limiter.password_change_limiter')]
         private readonly RateLimiterFactoryInterface $passwordChangeLimiter,
+        private readonly DemoAccountLock $demoAccountLock,
     ) {
     }
 
@@ -49,6 +51,17 @@ class ChangePasswordController extends AbstractController
         }
 
         $form = $this->createForm(ChangePasswordType::class);
+
+        // #343: the shared demo account must never get a new password, not even through a forced
+        // rotation that was set on it by mistake — refuse before the request reaches the form.
+        if ($request->isMethod('POST') && $this->demoAccountLock->isLocked($user)) {
+            $this->addFlash('error', 'settings.demo_locked');
+
+            return $this->render('security/change_password.html.twig', [
+                'form' => $form,
+            ], new Response(status: Response::HTTP_FORBIDDEN));
+        }
+
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {

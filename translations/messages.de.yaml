@@ -30,6 +30,7 @@ email:
 common:
     action_rate_limited: 'Zu viele Lösch- und Sammelaktionen in kurzer Zeit. Bitte versuchen Sie es in etwa %minutes% Minute erneut.|Zu viele Lösch- und Sammelaktionen in kurzer Zeit. Bitte versuchen Sie es in etwa %minutes% Minuten erneut.'
     form_expired: 'Das Formular ist abgelaufen, es wurde nichts geändert. Bitte versuchen Sie es erneut.'
+    record_deleted: 'Der Datensatz wurde inzwischen von einer anderen Person gelöscht. Ihre Änderungen konnten nicht gespeichert werden.'
     back: 'Zurück'
     back_to_detail: 'Zurück zur Detailseite'
     badge:
@@ -276,6 +277,7 @@ license:
         description: 'Template-Engine für PHP'
 
 settings:
+    demo_locked: 'Dieses Demo-Konto teilen sich alle Besucher. Profil, E-Mail-Adresse, Passwort und Darstellung lassen sich deshalb nicht ändern; die Demo wird regelmäßig zurückgesetzt.'
     save: 'Einstellungen speichern'
     title: 'Einstellungen'
     updated: 'Ihre Einstellungen wurden erfolgreich gespeichert.'
@@ -561,14 +563,14 @@ vulnerability:
         button: 'Status setzen'
         clear: 'Leeren'
         comment_label: 'Kommentar (optional)'
-        comment_placeholder: 'Wird an den Behebungskommentar angehängt …'
+        comment_placeholder: 'Wird an den Kommentar zur Behebung angehängt …'
         confirm: 'Übernehmen'
         modal_intro_close: '%n% Schwachstelle wird geschlossen, ihre offenen Vorkommen erhalten den gewählten Status.|%n% Schwachstellen werden geschlossen, ihre offenen Vorkommen erhalten den gewählten Status.'
         modal_intro_defer: '%n% Schwachstelle wird zurückgestellt, ihre offenen Vorkommen ebenfalls.|%n% Schwachstellen werden zurückgestellt, ihre offenen Vorkommen ebenfalls.'
         option_accepted: 'Risiko akzeptiert – Schwachstelle wird geschlossen'
         option_deferred: 'Zurückgestellt – Schwachstelle wird zurückgestellt'
         option_resolved: 'Behoben – Schwachstelle wird geschlossen'
-        occurrence_target_help: 'Offene Vorkommen der gewählten Schwachstellen erhalten diesen Status. Behoben/Akzeptiert schließt die Schwachstelle (ISB, Vier-Augen-Prinzip), Zurückgestellt setzt sie auf zurückgestellt. Bereits abgeschlossene Vorkommen bleiben unverändert.'
+        occurrence_target_help: 'Offene Vorkommen der gewählten Schwachstellen erhalten diesen Status. Behoben/Akzeptiert schließt die Schwachstelle (ISB, Vier-Augen-Prinzip), Zurückgestellt setzt sie auf zurückgestellt. Bereits erledigte Vorkommen bleiben unverändert.'
         occurrence_target_label: 'Vorkommen setzen auf'
         select_all: 'Alle auf dieser Seite auswählen'
         select_row: '%name% auswählen'

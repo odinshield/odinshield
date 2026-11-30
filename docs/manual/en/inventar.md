@@ -14,7 +14,7 @@ Inventory is the foundation of OdinShield. Without cleanly maintained software a
         <p>Capture your applications and operating systems including version and support status.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Asset Groups</h4>
+        <h4>Asset groups</h4>
         <p>Bundle your IT infrastructure and define the criticality for your business.</p>
     </div>
     <div class="manual-feature-card">
@@ -23,7 +23,7 @@ Inventory is the foundation of OdinShield. Without cleanly maintained software a
     </div>
 </div>
 
-## Building Your Inventory
+## Building your inventory
 
 Follow this sequence to create a solid data base.
 
@@ -53,14 +53,14 @@ Follow this sequence to create a solid data base.
 
 > **This assignment is the only place it is maintained.** The **Software** field on the asset group determines which asset groups are offered at all when you record a vulnerability for that product. If an entry is missing there, the vulnerability cannot be created for that group – maintain the assignment here first. Conversely: the vulnerability form never creates an inventory link.
 
-## Maintaining Responsibilities
+## Maintaining responsibilities
 
 Use the assignment of <strong>responsible persons</strong> to ensure your data is properly maintained:
 
 * **Software:** The responsible person takes care of version updates and the accuracy of keys, alias names and version.
 * **Asset Group:** Who knows this infrastructure best technically? This person gains visibility for related vulnerabilities.
 
-## The Review Cycle
+## The review cycle
 
 OdinShield helps you keep your inventory up to date. A software's **maintenance source** defines how its vulnerabilities are maintained: **Import** (automatically via the CSAF import), **Manual** (by you), or **None**. Software with the maintenance source **Manual** must be checked regularly.
 
@@ -88,7 +88,7 @@ The CSAF import compares three inventory values with every security advisory: th
     </div>
 </details>
 
-## Modelling OT Devices
+## Modelling OT devices
 
 Controllers, sensors and other OT components need no model of their own – the inventory covers them with the same three building blocks as servers and applications. Using a PLC on the shop floor as the example:
 
@@ -126,7 +126,7 @@ Controllers, sensors and other OT components need no model of their own – the 
 
 The finding stays visible and provable without filling the list with unsolvable tasks. If the update does arrive later, set the occurrence to **Resolved**. The individual status values are explained in [Manage vulnerabilities](schwachstellen).
 
-## What's Next?
+## What's next
 
 Once your inventory is set up, you should define who has access to which data:
 

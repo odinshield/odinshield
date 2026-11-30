@@ -92,7 +92,10 @@ final class ManualRouteMapAnchorsTest extends TestCase
 
         $matches = [];
         preg_match_all('/<a\s+id="([^"]+)"\s+href="#\1"\s+class="manual-heading-anchor"/u', $html, $matches);
+        // An FAQ <details> with its own id is a valid target too; manual-details opens it (#304).
+        $details = [];
+        preg_match_all('/<details\s+id="([^"]+)"/u', $html, $details);
 
-        return $matches[1];
+        return [...$matches[1], ...$details[1]];
     }
 }

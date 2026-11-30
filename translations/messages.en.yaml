@@ -30,6 +30,7 @@ email:
 common:
     action_rate_limited: 'Too many delete and bulk actions in a short time. Please try again in about %minutes% minute.|Too many delete and bulk actions in a short time. Please try again in about %minutes% minutes.'
     form_expired: 'The form has expired, nothing was changed. Please try again.'
+    record_deleted: 'This record has been deleted by someone else in the meantime. Your changes could not be saved.'
     back: 'Back'
     back_to_detail: 'Back to details'
     badge:
@@ -276,6 +277,7 @@ license:
         description: 'Template engine for PHP'
 
 settings:
+    demo_locked: 'All visitors share this demo account. Its profile, e-mail address, password and appearance therefore cannot be changed; the demo is reset regularly.'
     save: 'Save Settings'
     title: 'Settings'
     updated: 'Your settings have been updated successfully.'
@@ -568,7 +570,7 @@ vulnerability:
         option_accepted: 'Risk Accepted – vulnerability will be closed'
         option_deferred: 'Deferred – vulnerability will be deferred'
         option_resolved: 'Resolved – vulnerability will be closed'
-        occurrence_target_help: 'Open occurrences of the selected vulnerabilities receive this status. Resolved/Accepted closes the vulnerability (ISO, 4-eyes principle); Deferred postpones it. Already-terminal occurrences are left unchanged.'
+        occurrence_target_help: 'Open occurrences of the selected vulnerabilities receive this status. Resolved/Accepted closes the vulnerability (ISO, 4-eyes principle); Deferred postpones it. Occurrences that are already done are left unchanged.'
         occurrence_target_label: 'Set occurrences to'
         select_all: 'Select all on this page'
         select_row: 'Select %name%'

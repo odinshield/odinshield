@@ -22,8 +22,8 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
         <p>Fragen zur Automatisierung und zum Abgleich.</p>
     </div>
     <div class="manual-feature-card">
-        <h4>Konto & Team</h4>
-        <p>Fragen zu Login, Berechtigungen und Rollen.</p>
+        <h4>Allgemeines</h4>
+        <p>Fragen zu Lizenz, Fremdkomponenten und Software-Stückliste.</p>
     </div>
 </div>
 
@@ -79,7 +79,7 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
     </div>
 </details>
 
-<details>
+<details id="nachfolgerversion">
     <summary>Was passiert beim Anlegen einer Nachfolgerversion?</summary>
     <div>
         OdinShield fragt Sie pro Asset-Gruppe, ob diese auf der alten Version bleibt oder zur neuen migriert wird. So entsteht eine lückenlose Historie.
@@ -121,6 +121,26 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
     <summary>Woher kommen EPSS-Score und „Wird aktiv ausgenutzt"?</summary>
     <div>
         Aus den Originalquellen FIRST.org (EPSS) und CISA KEV, einmal täglich für jede noch nicht abgeschlossene Schwachstelle mit CVE-ID – auch für von Hand erfasste.
+    </div>
+</details>
+
+<details id="importstatus">
+    <summary>Was zeigt der Importstatus, und was bedeuten „Automatisch pausiert“ und „Liest nichts“?</summary>
+    <div>
+        <p>Unter <strong>Systemverwaltung → Importstatus</strong> (nur Administrator) sehen Sie je Quelle der automatischen Importe, wann sie zuletzt lief und erfolgreich war und welcher Fehler zuletzt auftrat. Für jede CSAF-Quelle zeigt die Spalte <strong>Dokumente (7 Tage)</strong>, wie viele Meldungen der Feed in dieser Zeit gelistet hat, wie viele gelesen und ausgewertet wurden und wie viele noch offen, fehlgeschlagen oder aufgegeben sind. Aufgegebene Dokumente lassen sich mit Adresse und Fehler aufklappen. Die Seite ist nur zum Lesen.</p>
+        <ul>
+            <li><strong>Automatisch pausiert:</strong> Die Quelle ist dreimal hintereinander fehlgeschlagen, OdinShield fragt sie nicht mehr ab. ISB und Administratoren erhalten dazu eine E-Mail und sehen einen Warnhinweis auf dem Dashboard. Ist die Ursache behoben (meist Netz, Proxy oder eine geänderte Adresse beim Anbieter), setzt Ihre Systemverwaltung die Quelle per Konsolenbefehl fort: <code>odinshield:csaf:resume</code> für CSAF-Quellen, <code>odinshield:exploitation:resume</code> für die Anreicherung mit EPSS und KEV.</li>
+            <li><strong>Liest nichts:</strong> Der Feed listet Meldungen, aber keine davon wurde gelesen. Jeder Lauf gilt trotzdem als erfolgreich, und neue Meldungen kommen nicht an. Melden Sie das Ihrer Systemverwaltung. Nach der Korrektur holt der nächste Lauf die Meldungen der letzten 90 Tage von selbst nach.</li>
+        </ul>
+    </div>
+</details>
+
+## Allgemeines
+
+<details id="rechtliches">
+    <summary>Was steht auf der Seite „Rechtliches“?</summary>
+    <div>
+        Die Seite <strong>Rechtliches</strong> erreichen Sie über den Link in der Fußzeile. Sie nennt die Lizenz von OdinShield (GNU AGPL v3) und die eingesetzten Fremdkomponenten mit ihren Lizenzen. ISB und Administratoren finden dort zusätzlich die Software-Stückliste (SBOM) dieser Installation zum Herunterladen.
     </div>
 </details>
 

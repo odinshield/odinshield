@@ -94,6 +94,9 @@ services:
       # #190: CIDR exceptions to the outbound private-network block, comma-separated without
       # spaces — e.g. an HTTP proxy on a private address. Empty = block every private target.
       OUTBOUND_ALLOWED_SUBNETS: ${OUTBOUND_ALLOWED_SUBNETS:-}
+      # #343: public demo only — the shared account whose own settings are read-only.
+      # Empty = nobody is locked. HTTP-only, so the worker does not need it.
+      DEMO_LOCKED_USERNAME: ${DEMO_LOCKED_USERNAME:-}
       # Worker count: omitted → FrankenPHP auto-detects based on CPU count.
       # Override via FRANKENPHP_WORKER_CONFIG: "num 8" in .env if needed.
       FRANKENPHP_LOOP_MAX: ${FRANKENPHP_LOOP_MAX:-1000}

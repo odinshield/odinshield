@@ -118,7 +118,21 @@ docker compose -f compose.deploy.yaml exec php \
 ```
 
 Users log in with their **username** (not email). Add `--must-change-password` to force
-a password reset on first login.
+a password reset on first login. `--role=ROLE_ISB` (repeatable; also `ROLE_SOFTWARE_OWNER`,
+`ROLE_HARDWARE_OWNER`, `ROLE_ADMIN`) grants other roles. To keep the password out of the
+shell history, omit it — the command then asks for it hidden — or pipe it in with
+`--password-stdin` (`exec -T php …`; one trailing newline is removed).
+
+### Public demo instance
+
+`bin/console odinshield:demo:seed` fills an empty, migrated database with reference data:
+fictional users (`@example.org`, random passwords nobody knows), asset types and groups, and
+software whose vendor/product keys and versions occur in BSI CSAF advisories, so the first
+import run attaches real vulnerabilities. It only adds and creates nothing twice. The shared
+login is created separately, e.g.
+`odinshield:user:add odinshield Demo Konto demo@example.org --role=ROLE_ISB --password-stdin`;
+set `DEMO_LOCKED_USERNAME=odinshield` so visitors cannot change its password, e-mail or profile.
+Set `TRUSTED_PROXIES` correctly too, or five wrong passwords lock the shared login for everyone.
 
 ## Upgrade
 

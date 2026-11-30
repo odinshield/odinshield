@@ -4,13 +4,13 @@ SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Personal Settings
+# Personal settings
 
 These settings apply only to you. Here you can adapt OdinShield to your way of working without affecting other people's data or organization-wide configurations.
 
 <div class="manual-feature-grid">
     <div class="manual-feature-card">
-        <h4>Profile & Language</h4>
+        <h4>Profile & language</h4>
         <p>Change your first and last name and choose between German and English.</p>
     </div>
     <div class="manual-feature-card">
@@ -23,7 +23,7 @@ These settings apply only to you. Here you can adapt OdinShield to your way of w
     </div>
 </div>
 
-## Where to find your settings?
+## Where to find your settings
 
 Open the user menu (your avatar) and select **Settings**. There is no separate entry for it in the sidebar.
 
@@ -31,7 +31,7 @@ On that page you change **Email**, **First Name**, **Last Name**, **Locale**, **
 
 After you save a new **Email**, OdinShield sends a security notice to your **previous** address. It states the time and the new address, partly masked (for example `an***@example.com`). The same happens when an administrator changes your address. If you did not make the change yourself, contact your administrator immediately. The notice is sent even if you have switched off **Email notifications**.
 
-## Manage Password Securely
+## Manage password securely
 
 To set a new password on the **Settings** page:
 
@@ -61,7 +61,7 @@ After a new password you receive a security notice at your email address – at 
 
 > **Note:** After the first, mandatory password change you are signed out and sign in again with the new password.
 
-## What's Next?
+## What's next
 
 Ready to see OdinShield in action? Start with our onboarding guide:
 

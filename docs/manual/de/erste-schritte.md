@@ -101,7 +101,7 @@ Die globale Zahl und das Monatsdiagramm sehen alle angemeldeten Personen, auch o
 Viele Formularfelder haben einen kurzen Hilfetext. Diese Hilfetexte sind zunächst eingeklappt, damit das Formular übersichtlich bleibt:
 
 * **Einzelner Hilfetext:** Klicken Sie auf das Info-Symbol neben der Feldbeschriftung (Tooltip **Hilfe einblenden**). Ein zweiter Klick blendet den Hilfetext wieder aus.
-* **Alle Hilfetexte auf einmal:** Die meisten Formulare mit mehreren Hilfetexten haben oben den Schalter **Alle Hilfetexte**. Er blendet die Hilfetexte zu allen Feldern ein; ausgeschaltet klappt er sie wieder ein. Die Einstellung gilt für alle Formulare, bis Sie den Browser schließen oder den Schalter wieder ausschalten.
+* **Alle Hilfetexte auf einmal:** Formulare mit mehreren Hilfetexten haben oben den Schalter **Alle Hilfetexte**. Er blendet die Hilfetexte zu allen Feldern ein; ausgeschaltet klappt er sie wieder ein. Die Einstellung gilt für alle Formulare, bis Sie den Browser schließen oder den Schalter wieder ausschalten.
 
 ## Wie geht's weiter?
 
