@@ -60,6 +60,21 @@ class CsafProviderState
     #[ORM\Column(nullable: true)]
     private ?int $pendingDocuments = null;
 
+    /**
+     * Documents the last run handled that the ledger, read back, still holds pending (#354) — a
+     * loop like #351, where every run re-read the same documents and reported success. Should be 0.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?int $unsettledDocuments = null;
+
+    /** Documents of the last run that did not match their published `.sha512`/`.sha256` (#358). */
+    #[ORM\Column(nullable: true)]
+    private ?int $hashMismatches = null;
+
+    /** Documents of the last run whose OpenPGP signature did not verify (#358). */
+    #[ORM\Column(nullable: true)]
+    private ?int $signatureFailures = null;
+
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $lastSuccessAt = null;
 
@@ -177,6 +192,42 @@ class CsafProviderState
     public function getPendingDocuments(): ?int
     {
         return $this->pendingDocuments;
+    }
+
+    public function getUnsettledDocuments(): ?int
+    {
+        return $this->unsettledDocuments;
+    }
+
+    public function setUnsettledDocuments(?int $unsettledDocuments): static
+    {
+        $this->unsettledDocuments = $unsettledDocuments;
+
+        return $this;
+    }
+
+    public function getHashMismatches(): ?int
+    {
+        return $this->hashMismatches;
+    }
+
+    public function setHashMismatches(?int $hashMismatches): static
+    {
+        $this->hashMismatches = $hashMismatches;
+
+        return $this;
+    }
+
+    public function getSignatureFailures(): ?int
+    {
+        return $this->signatureFailures;
+    }
+
+    public function setSignatureFailures(?int $signatureFailures): static
+    {
+        $this->signatureFailures = $signatureFailures;
+
+        return $this;
     }
 
     public function setPendingDocuments(?int $pendingDocuments): static

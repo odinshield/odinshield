@@ -5,13 +5,14 @@
 <!DOCTYPE html>
 {% set _theme_cookie = app.request.cookies.get('theme') %}
 {% set _theme = _theme_cookie in ['light', 'dark'] ? _theme_cookie : (app.user and app.user.theme ? app.user.theme.value : null) %}
-<html lang="{{ app.request.locale }}"{% if _theme %} data-bs-theme="{{ _theme }}"{% endif %}>
+<html lang="{{ app.request.locale }}" data-bs-theme-base="slate" data-bs-theme-primary="blue"{% if _theme %} data-bs-theme="{{ _theme }}"{% endif %}>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{% block title %}OdinShield{% endblock %}</title>
         {% block head_meta %}{% endblock %}
-        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon">
+        <link rel="icon" href="{{ asset('img/odinshield.svg') }}" type="image/svg+xml">
+        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon" sizes="any">
         {% block stylesheets %}{% endblock %}
         {% block javascripts %}
             {% block importmap %}{{ importmap('app') }}{% endblock %}

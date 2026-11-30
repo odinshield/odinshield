@@ -159,6 +159,26 @@ html {
     color: var(--tblr-body-color);
 }
 
+/* litepicker: dark mode. The picker is appended to <body> and reads its colours from
+   --litepicker-* variables on :root, so overriding them on .litepicker wins (#346). */
+[data-bs-theme="dark"] .litepicker {
+    --litepicker-container-months-color-bg: var(--tblr-bg-surface);
+    --litepicker-container-months-box-shadow-color: var(--tblr-border-color);
+    --litepicker-footer-color-bg: var(--tblr-bg-surface-secondary);
+    --litepicker-footer-box-shadow-color: var(--tblr-border-color);
+    --litepicker-tooltip-color-bg: var(--tblr-bg-surface);
+    --litepicker-month-header-color: var(--tblr-body-color);
+    --litepicker-day-color: var(--tblr-body-color);
+    --litepicker-highlighted-day-color: var(--tblr-body-color);
+    --litepicker-is-in-range-color: var(--tblr-primary-lt);
+    --litepicker-month-weekday-color: var(--tblr-secondary-color);
+    --litepicker-month-week-number-color: var(--tblr-secondary-color);
+    --litepicker-is-locked-color: var(--tblr-secondary-color);
+    --litepicker-button-prev-month-color: var(--tblr-secondary-color);
+    --litepicker-button-next-month-color: var(--tblr-secondary-color);
+    --litepicker-button-reset-color: var(--tblr-secondary-color);
+}
+
 /* tom-select: inactive option/item styling */
 .ts-option-inactive {
     color: var(--tblr-secondary-color);
@@ -194,6 +214,25 @@ html {
     justify-content: center;
 }
 
+/* sidebar brand (#349): mark plus name, so the brand keeps its weight next to the menu */
+.brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    text-decoration: none;
+}
+
+.brand-lockup-name {
+    font-size: 1.1875rem;
+    font-weight: var(--tblr-font-weight-bold);
+    letter-spacing: -0.01em;
+    color: var(--tblr-body-color);
+}
+
+.brand-lockup-accent {
+    color: var(--tblr-primary);
+}
+
 /* sidebar: chevron rotation for collapsible menu */
 .nav-link-chevron {
     transition: transform 0.2s ease-in-out;
@@ -202,6 +241,29 @@ html {
 
 .nav-link:not(.collapsed) .nav-link-chevron {
     transform: rotate(90deg);
+}
+
+/* sidebar (#349): one neutral tone step off the content instead of a dark bar. Tabler
+   tints the active item with the primary colour; the indicator bar adds a second cue,
+   so the state does not rest on the tint alone (WCAG 1.4.1). */
+aside.navbar-vertical {
+    background: var(--tblr-gray-200);
+    border-inline-end: 1px solid color-mix(in oklch, var(--tblr-gray-200) 70%, var(--tblr-gray-400));
+}
+
+[data-bs-theme="dark"] aside.navbar-vertical {
+    background: color-mix(in oklch, var(--tblr-body-bg) 80%, black);
+    border-inline-end-color: var(--tblr-border-color);
+}
+
+aside.navbar-vertical .navbar-nav > .nav-item.active > .nav-link {
+    box-shadow: inset 3px 0 0 var(--tblr-primary);
+    font-weight: var(--tblr-font-weight-medium);
+    color: var(--tblr-body-color);
+}
+
+aside.navbar-vertical .navbar-nav > .nav-item.active > .nav-link .nav-link-icon {
+    color: var(--tblr-primary);
 }
 
 /* detail row hover */

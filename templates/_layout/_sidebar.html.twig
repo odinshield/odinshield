@@ -2,7 +2,7 @@
     SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
     SPDX-License-Identifier: AGPL-3.0-or-later
 -#}
-<aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+<aside class="navbar navbar-vertical navbar-expand-lg">
     <div class="container-fluid">
         <button
             class="navbar-toggler"
@@ -17,8 +17,9 @@
         </button>
 
         <div class="navbar-brand">
-            <a href="{{ path('app_dashboard') }}">
-                <img src="{{ asset('img/odinshield.webp') }}" alt="OdinShield" class="rounded" style="height: 64px; width: auto;">
+            <a href="{{ path('app_dashboard') }}" class="brand-lockup">
+                <img src="{{ asset('img/odinshield.svg') }}" alt="" width="40" height="40">
+                <span class="brand-lockup-name">Odin<span class="brand-lockup-accent">Shield</span></span>
             </a>
         </div>
 

@@ -22,7 +22,9 @@ use App\Service\Csaf\Fetcher\ChangesCsvReader;
 use App\Service\Csaf\Fetcher\ProviderMetadataFetcher;
 use App\Service\Csaf\Fetcher\RolieFeedReader;
 use App\Service\Csaf\Parser\CsafDocumentParser;
+use App\Service\Csaf\Signature\OpenPgpSignatureVerifier;
 use App\Service\Csaf\Upserter\VulnerabilityUpserter;
+use App\Tests\Support\OpenPgpTestSigner;
 use App\Service\Http\OutboundHttpClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -258,7 +260,8 @@ final class CsafImportRunnerTest extends KernelTestCase
         self::assertGreaterThanOrEqual($before->getTimestamp(), $reloaded->getLastFetchedAt()?->getTimestamp());
 
         $record = $this->record('https://prov.test/doc-ok.json');
-        self::assertSame(CsafDocumentOutcome::Processed, $record->getOutcome());
+        // #354: evaluated against an empty inventory — no match, recorded as such.
+        self::assertSame(CsafDocumentOutcome::NoMatch, $record->getOutcome());
         self::assertSame('2026-06-01T00:00:00+00:00', $record->getFeedUpdated()->format(\DATE_ATOM));
         self::assertNotNull($record->getDocId());
         self::assertNotNull($record->getContentChangedAt());
@@ -352,7 +355,7 @@ final class CsafImportRunnerTest extends KernelTestCase
         $stats = $this->makeRunner($client)->runForProvider($this->reload(), []);
 
         self::assertSame(1, $stats['processed']);
-        self::assertSame(CsafDocumentOutcome::Processed, $this->record('https://prov.test/doc-ok.json')->getOutcome());
+        self::assertSame(CsafDocumentOutcome::NoMatch, $this->record('https://prov.test/doc-ok.json')->getOutcome(), 'Evaluated again (empty inventory, #354).');
     }
 
     public function testHandleProviderFailureSurvivesClosedEntityManager(): void
@@ -687,6 +690,185 @@ final class CsafImportRunnerTest extends KernelTestCase
     }
 
     /**
+     * #354: the run checks that the ledger comes to rest. Reproduces #351 — records read back two
+     * hours older than written, as zone-less columns under Europe/Berlin did — and expects the
+     * loop to be counted, stored for /import-status and logged.
+     */
+    public function testALedgerThatDoesNotSettleIsCountedAndLogged(): void
+    {
+        $state = $this->persistState();
+        $client = new MockHttpClient($this->responder([
+            ['url' => 'https://prov.test/doc-ok.json', 'updated' => '2026-06-01T00:00:00Z'],
+        ]));
+        $shifted = new class ($this->registry) extends CsafDocumentRecordRepository {
+            public function findHandled(string $providerKey): array
+            {
+                return array_map(
+                    static fn (array $row): array => ['feedUpdated' => $row['feedUpdated']->modify('-2 hours')] + $row,
+                    parent::findHandled($providerKey),
+                );
+            }
+        };
+        $log = new TestHandler();
+
+        $stats = $this->makeRunner($client, logger: new Logger('test', [$log]), records: $shifted)->runForProvider($state, []);
+
+        self::assertSame(1, $stats['unsettled']);
+        self::assertSame(1, $this->reload()->getUnsettledDocuments());
+        self::assertTrue($log->hasWarningThatContains('CSAF ledger does not settle'));
+    }
+
+    public function testASettledLedgerReportsZero(): void
+    {
+        $state = $this->persistState();
+        $client = new MockHttpClient($this->responder([
+            ['url' => 'https://prov.test/doc-ok.json', 'updated' => '2026-06-01T00:00:00.771385Z'],
+        ]));
+
+        self::assertSame(0, $this->makeRunner($client)->runForProvider($state, [])['unsettled'], 'Microsecond stamps settle since #351.');
+        self::assertSame(0, $this->reload()->getUnsettledDocuments());
+    }
+
+    /**
+     * #358: each downloaded document against the hash file next to it — `.sha512`, else `.sha256`
+     * (Red Hat). A mismatch is a warning and a count, never a failure; a missing hash file is
+     * nothing at all.
+     *
+     * @return iterable<string, array{array<string, string|null>, int}>
+     */
+    public static function hashFiles(): iterable
+    {
+        $body = (string) file_get_contents(\dirname(__DIR__, 2).'/fixtures/csaf/bsi_version_range_example.json');
+
+        yield 'sha512 matches (sha512sum format)' => [['sha512' => hash('sha512', $body).'  doc-ok.json'], 0];
+        yield 'sha512 differs' => [['sha512' => hash('sha512', 'tampered')], 1];
+        yield 'only sha256, matches' => [['sha256' => hash('sha256', $body)], 0];
+        yield 'no hash file' => [[], 0];
+        yield 'hash file is not a digest' => [['sha512' => '<html>not found</html>'], 0];
+    }
+
+    /**
+     * @param array<string, string|null> $hashFiles
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('hashFiles')]
+    public function testDocumentIsCheckedAgainstItsPublishedHash(array $hashFiles, int $expectedMismatches): void
+    {
+        $state = $this->persistState();
+        $documents = $this->responder([['url' => 'https://prov.test/doc-ok.json', 'updated' => '2026-06-01T00:00:00Z']]);
+        $client = new MockHttpClient(function (string $method, string $url) use ($documents, $hashFiles): MockResponse {
+            if (1 === preg_match('/\.(sha512|sha256)$/', $url, $m)) {
+                return isset($hashFiles[$m[1]]) ? new MockResponse($hashFiles[$m[1]]) : new MockResponse('', ['http_code' => 404]);
+            }
+
+            return $documents($method, $url);
+        });
+        $log = new TestHandler();
+
+        $stats = $this->makeRunner($client, logger: new Logger('test', [$log]), verifyHashes: true)->runForProvider($state, []);
+
+        self::assertSame($expectedMismatches, $stats['hashMismatches']);
+        self::assertSame($expectedMismatches, $this->reload()->getHashMismatches());
+        self::assertSame(1, $stats['processed'], 'A hash mismatch does not stop the import.');
+        self::assertSame($expectedMismatches > 0, $log->hasWarningThatContains('does not match its published hash'));
+    }
+
+    /**
+     * #358: every downloaded document's `.asc` against the keys from the provider metadata, with
+     * the real `sqv`. An invalid signature is a warning and a count, the document is still read.
+     *
+     * @return iterable<string, array{bool, int}>
+     */
+    public static function signatures(): iterable
+    {
+        yield 'valid signature' => [false, 0];
+        yield 'document changed after signing' => [true, 1];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('signatures')]
+    public function testDocumentSignatureIsChecked(bool $tampered, int $expectedFailures): void
+    {
+        $state = $this->persistState();
+        $signer = new OpenPgpTestSigner();
+        $body = $this->csafDocument();
+        $signature = $signer->armoredSignature($tampered ? $body.' ' : $body);
+        $documents = $this->responder([['url' => 'https://prov.test/doc-ok.json', 'updated' => '2026-06-01T00:00:00Z']]);
+        $client = new MockHttpClient(function (string $method, string $url) use ($documents, $signer, $signature): MockResponse {
+            return match (true) {
+                self::METADATA_URL === $url => $this->jsonResponse([
+                    'distributions' => [['rolie' => ['feeds' => [['url' => self::FEED_URL]]]]],
+                    'public_openpgp_keys' => [['url' => 'https://prov.test/key.asc', 'fingerprint' => $signer->fingerprint()]],
+                ]),
+                'https://prov.test/key.asc' === $url => new MockResponse($signer->armoredCertificate()),
+                'https://prov.test/doc-ok.json.asc' === $url => new MockResponse($signature),
+                default => $documents($method, $url),
+            };
+        });
+        $log = new TestHandler();
+
+        $stats = $this->makeRunner($client, logger: new Logger('test', [$log]), verifySignatures: true)->runForProvider($state, []);
+
+        self::assertSame($expectedFailures, $stats['signatureFailures']);
+        self::assertSame($expectedFailures, $this->reload()->getSignatureFailures());
+        self::assertSame(1, $stats['processed'], 'An invalid signature does not stop the import.');
+        self::assertSame($expectedFailures > 0, $log->hasWarningThatContains('signature does not verify'));
+    }
+
+    /**
+     * #355: a new feed stamp only triggers the download. The same tracking.version as last read is
+     * no change — not matched again, no new note; a new version is processed. Under Berlin time,
+     * since the ledger columns were the last place that depended on it (#351).
+     */
+    public function testUnchangedTrackingVersionIsNotProcessedAgain(): void
+    {
+        $previous = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
+        try {
+            $state = $this->persistState();
+            $feedStamp = '2026-06-01';
+            $version = '3';
+            $client = new MockHttpClient(function (string $method, string $url) use (&$feedStamp, &$version): MockResponse {
+                if (self::METADATA_URL === $url) {
+                    return $this->jsonResponse(['distributions' => [['directory_url' => 'https://prov.test/advisories/']]]);
+                }
+                if (str_ends_with($url, '/changes.csv')) {
+                    // BSI shape: date only, midnight German time.
+                    return new MockResponse(\sprintf('"2026/wid.json","%sT00:00:00+02:00"'."\n", $feedStamp));
+                }
+                /** @var array<string, mixed> $doc */
+                $doc = json_decode($this->csafDocument(), true, 512, \JSON_THROW_ON_ERROR);
+                $doc['document']['tracking']['version'] = $version;
+
+                return new MockResponse(json_encode($doc, \JSON_THROW_ON_ERROR));
+            });
+            $runner = $this->makeRunner($client);
+            $url = 'https://prov.test/advisories/2026/wid.json';
+
+            self::assertSame(1, $runner->runForProvider($state, [])['processed'], 'First sight: processed.');
+            self::assertSame('3', $this->record($url)->getDocVersion());
+
+            // Same stamp: not pending, not even downloaded.
+            $stats = $runner->runForProvider($this->reload(), []);
+            self::assertSame([0, 0], [$stats['processed'], $stats['rebuildSkipped']]);
+
+            // Re-stamped, same version: downloaded, but nothing changed.
+            $feedStamp = '2026-06-02';
+            $stats = $runner->runForProvider($this->reload(), []);
+            self::assertSame([0, 1], [$stats['processed'], $stats['rebuildSkipped']]);
+            $record = $this->record($url);
+            self::assertSame(CsafDocumentOutcome::Rebuild, $record->getOutcome());
+            self::assertSame('2026-06-01T22:00:00+00:00', $record->getFeedUpdated()->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM), 'The record takes the new stamp.');
+
+            // A new version is processed.
+            $feedStamp = '2026-06-03';
+            $version = '4';
+            self::assertSame(1, $runner->runForProvider($this->reload(), [])['processed']);
+            self::assertSame('4', $this->record($url)->getDocVersion());
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
+
+    /**
      * #98: the per-provider budget stops one large provider from occupying a whole run. What the
      * budget must never do is lose a document: what it cuts off stays pending.
      *
@@ -945,6 +1127,9 @@ final class CsafImportRunnerTest extends KernelTestCase
         $generated = new \DateTimeImmutable($lastGenerated);
 
         $doc['document']['tracking']['current_release_date'] = $generated->format(\DATE_ATOM);
+        // Red Hat bumps tracking.version with every regeneration; an unchanged version would be
+        // recognised as unchanged before the revision history is even looked at (#355).
+        $doc['document']['tracking']['version'] = (string) $generated->getTimestamp();
         $doc['document']['tracking']['revision_history'] = [
             ['number' => '1', 'date' => $updated->format(\DATE_ATOM), 'summary' => 'Last updated version'],
             ['number' => '2', 'date' => $generated->format(\DATE_ATOM), 'summary' => 'Last generated version'],
@@ -993,7 +1178,7 @@ final class CsafImportRunnerTest extends KernelTestCase
      * @param int $maxDocumentsPerProviderRun #98 per-provider budget; 0 disables the cap, which is
      *                                        what every test that is not about the cap itself wants
      */
-    private function makeRunner(HttpClientInterface $client, int $failureThreshold = 99, int $maxDocumentAttempts = 5, int $maxDocumentsPerProviderRun = 0, ?LoggerInterface $logger = null): CsafImportRunner
+    private function makeRunner(HttpClientInterface $client, int $failureThreshold = 99, int $maxDocumentAttempts = 5, int $maxDocumentsPerProviderRun = 0, ?LoggerInterface $logger = null, ?CsafDocumentRecordRepository $records = null, bool $verifyHashes = false, bool $verifySignatures = false): CsafImportRunner
     {
         $container = self::getContainer();
         /** @var CsafProviderStateRepository $stateRepo */
@@ -1019,7 +1204,7 @@ final class CsafImportRunnerTest extends KernelTestCase
 
         return new CsafImportRunner(
             $stateRepo,
-            $this->records(),
+            $records ?? $this->records(),
             $softwareRepo,
             $metadataFetcher,
             $rolieReader,
@@ -1042,6 +1227,9 @@ final class CsafImportRunnerTest extends KernelTestCase
             50,
             $maxDocumentsPerProviderRun,
             '',
+            $verifyHashes,
+            $verifySignatures,
+            new OpenPgpSignatureVerifier($client, $metadataFetcher, $logger, 30),
         );
     }
 }

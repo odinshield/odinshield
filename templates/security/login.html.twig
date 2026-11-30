@@ -3,12 +3,13 @@
     SPDX-License-Identifier: AGPL-3.0-or-later
 -#}
 <!DOCTYPE html>
-<html lang="{{ app.request.locale }}">
+<html lang="{{ app.request.locale }}" data-bs-theme-base="slate" data-bs-theme-primary="blue">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{{ 'security.login.title'|trans }} - OdinShield</title>
-        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon">
+        <link rel="icon" href="{{ asset('img/odinshield.svg') }}" type="image/svg+xml">
+        <link rel="icon" href="{{ asset('img/odinshield.ico') }}" type="image/x-icon" sizes="any">
         {{ importmap('app') }}
     </head>
     <body class="d-flex flex-column">
@@ -17,7 +18,7 @@
 
                 <div class="text-center mb-4">
                     <a href="{{ path('app_dashboard') }}" class="navbar-brand navbar-brand-autodark">
-                        <img src="{{ asset('img/odinshield.webp') }}" alt="OdinShield" class="rounded" style="height: 64px; width: auto;">
+                        <img src="{{ asset('img/odinshield.svg') }}" alt="OdinShield" width="64" height="64">
                     </a>
                 </div>
 

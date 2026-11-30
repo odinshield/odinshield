@@ -8,5 +8,6 @@ import './turbo_hygiene.js';
 import '@fontsource/inter/index.min.css';
 import '@tabler/core';
 import '@tabler/core/dist/css/tabler.min.css';
+import '@tabler/core/dist/css/tabler-themes.min.css';
 import './styles/app.css';
 import './styles/timeline.css';

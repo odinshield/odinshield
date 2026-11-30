@@ -44,22 +44,7 @@ final readonly class ProviderMetadataFetcher
      */
     public function fetch(string $providerMetadataUrl): array
     {
-        try {
-            $response = $this->httpClient->request('GET', $providerMetadataUrl, [
-                'timeout' => $this->timeoutSeconds,
-                'headers' => ['Accept' => 'application/json'],
-            ]);
-            $payload = $response->getContent();
-        } catch (HttpExceptionInterface $e) {
-            throw new CsafFetchException('Provider metadata fetch failed: '.$e->getMessage(), 0, $e);
-        }
-
-        try {
-            /** @var array<string, mixed> $data */
-            $data = json_decode($payload, true, 512, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
-            throw new CsafParseException('Provider metadata JSON malformed: '.$e->getMessage(), 0, $e);
-        }
+        $data = $this->load($providerMetadataUrl);
 
         $feeds = [];
         $distributions = $data['distributions'] ?? [];
@@ -117,6 +102,51 @@ final readonly class ProviderMetadataFetcher
         // Every other provider offers only one of the two, so this is KUNBUS-shaped but not a
         // KUNBUS special case.
         return array_values([] !== $feeds ? $feeds : $directories);
+    }
+
+    /**
+     * The OpenPGP keys the provider signs with (#358, CSAF 2.0 §7.1.20 `public_openpgp_keys`):
+     * where to download each, and its fingerprint when stated — normalised to upper-case hex
+     * without spaces. A second, small request per provider and run; the feed path stays untouched.
+     *
+     * @return list<array{url: string, fingerprint: string|null}>
+     */
+    public function fetchOpenPgpKeys(string $providerMetadataUrl): array
+    {
+        $keys = [];
+        foreach ((array) ($this->load($providerMetadataUrl)['public_openpgp_keys'] ?? []) as $key) {
+            if (!\is_array($key) || !\is_string($key['url'] ?? null) || '' === $key['url']) {
+                continue;
+            }
+            $fingerprint = \is_string($key['fingerprint'] ?? null) ? strtoupper((string) preg_replace('/\s+/', '', $key['fingerprint'])) : '';
+            $keys[] = ['url' => $key['url'], 'fingerprint' => '' !== $fingerprint ? $fingerprint : null];
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function load(string $providerMetadataUrl): array
+    {
+        try {
+            $response = $this->httpClient->request('GET', $providerMetadataUrl, [
+                'timeout' => $this->timeoutSeconds,
+                'headers' => ['Accept' => 'application/json'],
+            ]);
+            $payload = $response->getContent();
+        } catch (HttpExceptionInterface $e) {
+            throw new CsafFetchException('Provider metadata fetch failed: '.$e->getMessage(), 0, $e);
+        }
+
+        try {
+            $data = json_decode($payload, true, 512, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw new CsafParseException('Provider metadata JSON malformed: '.$e->getMessage(), 0, $e);
+        }
+
+        return \is_array($data) ? $data : [];
     }
 
     /**

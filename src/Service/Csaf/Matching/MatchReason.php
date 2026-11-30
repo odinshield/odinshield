@@ -28,6 +28,9 @@ enum MatchReason: string
     /** The advisory's version text could not be read; reported for all versions (fail-open, D5). */
     case AdvisoryUnparseable = 'advisory-unparseable';
 
+    /** The vendor lists the product as under investigation; reported fail-open (#353). */
+    case UnderInvestigation = 'under-investigation';
+
     /**
      * English on purpose — importer-written text is single-language, independent of the UI.
      */
@@ -38,6 +41,7 @@ enum MatchReason: string
             self::Prefix => 'the inventory version is kept at major/minor level and overlaps the advisory range — check whether your patch level is already past it',
             self::InventoryUnparseable => 'the inventory version has no numeric part, so every version is treated as affected',
             self::AdvisoryUnparseable => 'the advisory version text could not be read, so it is treated as affecting all versions',
+            self::UnderInvestigation => 'the vendor is still investigating whether this product is affected — reported as a precaution; a later version of the advisory settles it',
         };
     }
 }

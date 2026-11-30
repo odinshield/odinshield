@@ -87,8 +87,20 @@
                                 {% if ledger.recentFeedEntries is not null %}
                                     <div class="text-muted small">{{ 'import_status.documents_listed'|trans({'%count%': ledger.recentFeedEntries}) }}</div>
                                 {% endif %}
+                                {% if ledger.noAffectedRecently > 0 %}
+                                    <div class="{{ ledger.mostlyNoAffected ? 'text-warning' : 'text-muted' }} small">{{ 'import_status.documents_no_affected'|trans({'%count%': ledger.noAffectedRecently}) }}</div>
+                                {% endif %}
                                 {% if ledger.pending %}
                                     <div class="text-muted small">{{ 'import_status.documents_pending'|trans({'%count%': ledger.pending}) }}</div>
+                                {% endif %}
+                                {% if ledger.unsettled > 0 %}
+                                    <div class="text-danger small">{{ 'import_status.documents_unsettled'|trans({'%count%': ledger.unsettled}) }}</div>
+                                {% endif %}
+                                {% if ledger.hashMismatches > 0 %}
+                                    <div class="text-danger small">{{ 'import_status.documents_hash_mismatch'|trans({'%count%': ledger.hashMismatches}) }}</div>
+                                {% endif %}
+                                {% if ledger.signatureFailures > 0 %}
+                                    <div class="text-danger small">{{ 'import_status.documents_signature_invalid'|trans({'%count%': ledger.signatureFailures}) }}</div>
                                 {% endif %}
                                 {% if ledger.failing > 0 %}
                                     <div class="text-warning small">{{ 'import_status.documents_failing'|trans({'%count%': ledger.failing}) }}</div>

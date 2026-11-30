@@ -48,7 +48,7 @@ SHELL_SCRIPTS = $(shell git ls-files '*.sh') .githooks/pre-push
 # content/structure changes. Mirrored in environment/.env (MANUAL_VERSION) and
 # referenced as fallback in config/services.yaml; VersionConsistencyTest enforces.
 # MAJOR: chapter restructure · MINOR: new chapter or substantial content · PATCH: corrections
-MANUAL_VERSION = 1.5.1
+MANUAL_VERSION = 1.5.2
 GITEA = 
 # The git remote is named `main`, not `origin` (release skill, deploy/gitea-release.py).
 GIT_REMOTE = main

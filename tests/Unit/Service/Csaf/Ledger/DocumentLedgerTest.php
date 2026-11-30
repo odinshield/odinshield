@@ -111,6 +111,34 @@ final class DocumentLedgerTest extends TestCase
         self::assertSame([], $result['pending']);
     }
 
+    public function testAMicrosecondStampCutToWholeSecondsIsNotNewerThanItsRecord(): void
+    {
+        // #351: the record holds whole seconds (the column has no fractions).
+        $handled = ['a' => self::row('2026-11-18T17:34:22Z', CsafDocumentOutcome::Processed)];
+        $stamp = DocumentLedger::wholeSeconds(new \DateTimeImmutable('2026-11-18T17:34:22.771385Z'));
+
+        self::assertSame([], DocumentLedger::pending([['url' => 'a', 'updated' => $stamp]], $handled, 5)['pending']);
+        self::assertSame('+00:00', $stamp->format('P'), 'Cutting keeps the offset.');
+    }
+
+    public function testTheSameVersionAsLastReadIsUnchanged(): void
+    {
+        // #355: the version decides, not the stamp.
+        $processed = self::row('2026-10-20T22:00:00Z', CsafDocumentOutcome::Processed, docId: 'WID-SEC-W-2026-1', docVersion: '3');
+
+        self::assertTrue(DocumentLedger::isUnchangedVersion($processed, 'WID-SEC-W-2026-1', '3'));
+        self::assertFalse(DocumentLedger::isUnchangedVersion($processed, 'WID-SEC-W-2026-1', '4'), 'A new version is a change.');
+        self::assertFalse(DocumentLedger::isUnchangedVersion($processed, 'WID-SEC-W-2026-2', '3'), 'Another document behind the same URL is a change.');
+    }
+
+    public function testRecordsWithoutAReadVersionAreNeverUnchanged(): void
+    {
+        self::assertFalse(DocumentLedger::isUnchangedVersion(null, 'X', '1'), 'No record.');
+        self::assertFalse(DocumentLedger::isUnchangedVersion(self::row('2026-10-20T22:00:00Z', CsafDocumentOutcome::Processed), 'X', '1'), 'Bootstrap record, never downloaded.');
+        self::assertFalse(DocumentLedger::isUnchangedVersion(self::row('2026-10-20T22:00:00Z', CsafDocumentOutcome::Failed, 1), 'X', '1'), 'Failed without an earlier success.');
+        self::assertTrue(DocumentLedger::isUnchangedVersion(self::row('2026-10-20T22:00:00Z', CsafDocumentOutcome::Failed, 1, docId: 'X', docVersion: '1'), 'X', '1'), 'A failure keeps the version of its last success.');
+    }
+
     public function testSeenContentOfAHandledRecordIsItsContentChange(): void
     {
         $record = self::row('2026-10-21T09:00:00Z', CsafDocumentOutcome::Processed, contentChangedAt: '2026-10-20T08:00:00Z');
@@ -156,15 +184,17 @@ final class DocumentLedgerTest extends TestCase
     }
 
     /**
-     * @return array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable}
+     * @return array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable, docId: ?string, docVersion: ?string}
      */
-    private static function row(string $feedUpdated, CsafDocumentOutcome $outcome, int $attempts = 0, ?string $contentChangedAt = null): array
+    private static function row(string $feedUpdated, CsafDocumentOutcome $outcome, int $attempts = 0, ?string $contentChangedAt = null, ?string $docId = null, ?string $docVersion = null): array
     {
         return [
             'feedUpdated' => new \DateTimeImmutable($feedUpdated),
             'outcome' => $outcome,
             'attempts' => $attempts,
             'contentChangedAt' => null === $contentChangedAt ? null : new \DateTimeImmutable($contentChangedAt),
+            'docId' => $docId,
+            'docVersion' => $docVersion,
         ];
     }
 

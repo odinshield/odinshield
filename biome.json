@@ -5,6 +5,7 @@
             "assets/**/*.js",
             "assets/**/*.css",
             "!assets/vendor",
+            "!assets/lib",
             "!assets/controllers/csrf_protection_controller.js"
         ]
     },

@@ -49,7 +49,7 @@ final readonly class InventoryMatcher
         $near = [];
         $nearSeen = [];
 
-        foreach ($products as $product) {
+        foreach ($this->identities($products) as $product) {
             if (!$product->hasIdentity()) {
                 continue;
             }
@@ -108,7 +108,7 @@ final readonly class InventoryMatcher
     {
         $out = [];
         $seen = [];
-        foreach ($products as $product) {
+        foreach ($this->identities($products) as $product) {
             if (!$product->hasIdentity()) {
                 continue;
             }
@@ -144,6 +144,24 @@ final readonly class InventoryMatcher
         }
 
         return $product->range->isExactly($inventory) ? MatchReason::Exact : MatchReason::Prefix;
+    }
+
+    /**
+     * The products with their platform identities (#352), own identity first so that a component
+     * hit is the one recorded when both would match the same software.
+     *
+     * @param list<CsafProduct> $products
+     *
+     * @return list<CsafProduct>
+     */
+    private function identities(array $products): array
+    {
+        $out = [];
+        foreach ($products as $product) {
+            array_push($out, ...$product->identities());
+        }
+
+        return $out;
     }
 
     /**

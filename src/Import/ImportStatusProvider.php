@@ -107,7 +107,7 @@ final readonly class ImportStatusProvider
     }
 
     /**
-     * @param array{handledRecently: int, processedRecently: int, failing: int, givenUp: int}|null $figures null when the provider has no ledger records
+     * @param array{handledRecently: int, processedRecently: int, noAffectedRecently: int, failing: int, givenUp: int}|null $figures null when the provider has no ledger records
      */
     private function fromCsaf(CsafProviderState $state, ?array $figures): ImportSourceStatus
     {
@@ -116,7 +116,11 @@ final readonly class ImportStatusProvider
             recentFeedEntries: $state->getRecentFeedEntries(),
             handledRecently: $figures['handledRecently'] ?? 0,
             processedRecently: $figures['processedRecently'] ?? 0,
+            noAffectedRecently: $figures['noAffectedRecently'] ?? 0,
             pending: $state->getPendingDocuments(),
+            unsettled: $state->getUnsettledDocuments() ?? 0,
+            hashMismatches: $state->getHashMismatches() ?? 0,
+            signatureFailures: $state->getSignatureFailures() ?? 0,
             failing: $figures['failing'] ?? 0,
             givenUp: $givenUp,
             givenUpDocuments: 0 === $givenUp ? [] : array_map(

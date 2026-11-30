@@ -172,7 +172,7 @@ If a vulnerability is flagged **Actively exploited in the wild**, OdinShield dou
 
 ## Adjusting the severity of an imported vulnerability
 
-The CSAF import derives the severity from the advisory's CVSS score, or from the advisory's own rating when there is no CVSS score. If that rating does not fit your environment – for example because the affected service is not reachable anywhere – rate the vulnerability yourself. You need permission to edit the vulnerability (see the **Set Responsibilities** section above).
+The CSAF import derives the severity from the advisory's CVSS score, or from the advisory's own rating when there is no CVSS score. When the advisory carries neither, the import creates it as **Informational** instead of dropping it; its description from the source then starts with a `## Severity` section. Rate such entries yourself. If that rating does not fit your environment – for example because the affected service is not reachable anywhere – rate the vulnerability yourself. You need permission to edit the vulnerability (see the **Set Responsibilities** section above).
 
 1. Open the vulnerability for editing and choose a different **Severity**. The **Source value** is shown below the field.
 2. Under **Justification of the different rating**, enter why you deviate. A different rating cannot be saved without a justification.
@@ -231,7 +231,9 @@ Use the list view to focus on what matters most:
     <div>
         OdinShield pulls security advisories twice a day from the CSAF providers your administrator has registered (for example BSI, Siemens, SICK, Schneider Electric). A vulnerability is created automatically when vendor and product of a software in your inventory equal the advisory's <strong>and</strong> the deployed version lies inside the reported range. How the comparison works, and which imprecision it deliberately accepts, is described in <a href="inventar">Maintaining the inventory</a>.
         <br><br>
-        Advisories that describe a package only <em>on a platform</em> (Red Hat's model: "openssl on RHEL 9") are currently not matched – there is no comparable version. In practice Red Hat therefore yields no hits.
+        Many device vendors describe firmware <em>installed on a device</em> (SICK, for example: "InspectorP61x with firmware &lt; 5.4.0"). OdinShield matches such advisories when your inventory lists the firmware, or the device with its firmware level as the version – "InspectorP61x firmware 5.3.1" as well as "InspectorP61x 5.3.1".
+        <br><br>
+        Advisories that describe a package only as a <em>component of a platform</em> (Red Hat's model: "openssl in RHEL 9") are currently not matched – there is no comparable version. In practice Red Hat therefore yields no hits.
     </div>
 </details>
 

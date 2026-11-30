@@ -17,7 +17,7 @@ use App\Enum\CsafDocumentOutcome;
  * already been seen (the reference for the rebuild check, #98).
  *
  * @phpstan-type FeedEntry array{url: string, updated: \DateTimeImmutable}
- * @phpstan-type HandledRow array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable}
+ * @phpstan-type HandledRow array{feedUpdated: \DateTimeImmutable, outcome: CsafDocumentOutcome, attempts: int, contentChangedAt: ?\DateTimeImmutable, docId: ?string, docVersion: ?string}
  */
 final class DocumentLedger
 {
@@ -26,6 +26,16 @@ final class DocumentLedger
      * rule: what a feed listed and what the import handled in the last this many days.
      */
     public const int RECENT_DAYS = 7;
+
+    /**
+     * A feed stamp at the precision the ledger stores (#351): whole seconds. CISA's OT feed stamps
+     * to the microsecond (`…T17:34:22.771385Z`); compared with its own record (`17:34:22`) such a
+     * stamp is always newer, and the document was read again on every run.
+     */
+    public static function wholeSeconds(\DateTimeImmutable $stamp): \DateTimeImmutable
+    {
+        return $stamp->setTime((int) $stamp->format('G'), (int) $stamp->format('i'), (int) $stamp->format('s'));
+    }
 
     /**
      * Pending = no record, or the feed now shows a newer stamp than the record, or the last
@@ -72,6 +82,27 @@ final class DocumentLedger
         usort($givenUp, $oldestFirst);
 
         return ['pending' => $pending, 'givenUp' => $givenUp];
+    }
+
+    /**
+     * Whether a downloaded document is the version the ledger has already read (#355). The feed
+     * stamp only triggers the download; whether anything changed is the document's to say. CSAF 2.0
+     * §3.1.11: a released version is never changed, every change gets a new `tracking.version`.
+     * BSI TR-03191 §4.6: consumers must not expect new content while `current_release_date` (which
+     * moves with the version) is unchanged.
+     *
+     * A record carries a version only after a successful download (processed or rebuild); a failed
+     * record keeps the version of its last success, so a document that failed and then comes back
+     * unchanged is not read twice. Bootstrap and skipped records carry none — always read.
+     *
+     * @param HandledRow|null $record
+     */
+    public static function isUnchangedVersion(?array $record, string $docId, string $docVersion): bool
+    {
+        return null !== $record
+            && null !== $record['docVersion']
+            && $record['docId'] === $docId
+            && $record['docVersion'] === $docVersion;
     }
 
     /**

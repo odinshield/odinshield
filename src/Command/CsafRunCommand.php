@@ -63,13 +63,21 @@ final class CsafRunCommand
                 $providerStats['failed'],
                 $providerStats['deferred'],
                 $providerStats['givenUp'],
+                $providerStats['unsettled'],
+                $providerStats['hashMismatches'],
+                $providerStats['signatureFailures'],
             ];
         }
         // #98: "Rebuilt" is what makes the rebuild filter observable. Without the column, a run
         // against a provider that re-publishes daily looks like it processed suspiciously few
         // documents, with nothing to say where the rest went. #319: the same for documents that
-        // failed (retried next run), were deferred by the budget, or were given up.
-        $io->table(['Provider', 'Processed', 'Imported', 'Updated', 'Fix noted', 'Skipped', 'Rebuilt', 'Failed', 'Deferred', 'Given up'], $rows);
+        // failed (retried next run), were deferred by the budget, or were given up. #354:
+        // "Unsettled" = handled, yet pending again when read back — a ledger loop like #351.
+        $io->table(['Provider', 'Processed', 'Imported', 'Updated', 'Fix noted', 'Skipped', 'Rebuilt', 'Failed', 'Deferred', 'Given up', 'Unsettled', 'Hash mismatch', 'Bad signature'], $rows);
+        $unsettled = array_sum(array_column($stats, 'unsettled'));
+        if ($unsettled > 0) {
+            $io->warning(\sprintf('%d handled document(s) are still pending when read back — they will be read again on every run. See the log ("CSAF ledger does not settle").', $unsettled));
+        }
 
         return Command::SUCCESS;
     }

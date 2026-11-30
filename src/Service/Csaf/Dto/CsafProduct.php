@@ -34,11 +34,28 @@ final readonly class CsafProduct
         /** The version text as published (branch name or CPE component), '' when none. */
         public string $rawVersionText = '',
         public ?string $cpe = null,
+        /**
+         * A relationship product (#352: firmware `installed_on` a device) under the identity of the
+         * platform, with the component's range. Inventories record a device by its own name and
+         * its firmware as the version as often as by the firmware's name — both must match.
+         */
+        public ?CsafProduct $asPlatform = null,
     ) {
     }
 
     public function hasIdentity(): bool
     {
         return '' !== $this->vendorToken && '' !== $this->productToken;
+    }
+
+    /**
+     * Every identity under which this product is compared with the inventory: itself, and for a
+     * relationship product the platform as well.
+     *
+     * @return list<CsafProduct>
+     */
+    public function identities(): array
+    {
+        return null === $this->asPlatform ? [$this] : [$this, $this->asPlatform];
     }
 }

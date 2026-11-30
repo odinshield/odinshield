@@ -11,6 +11,8 @@ namespace App\Entity;
 
 use App\Enum\CsafDocumentOutcome;
 use App\Repository\CsafDocumentRecordRepository;
+use App\Service\Csaf\Ledger\DocumentLedger;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -43,10 +45,10 @@ class CsafDocumentRecord
     private string $url;
 
     /** The `updated` stamp the feed showed when the document was last handled. */
-    #[ORM\Column]
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     private \DateTimeImmutable $feedUpdated;
 
-    #[ORM\Column]
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     private \DateTimeImmutable $handledAt;
 
     #[ORM\Column(type: 'string', length: 16, enumType: CsafDocumentOutcome::class)]
@@ -71,7 +73,7 @@ class CsafDocumentRecord
      * records the bootstrap created without a download — the runner falls back to the old
      * watermark for those.
      */
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $contentChangedAt = null;
 
     private function __construct(string $providerKey, string $url, \DateTimeImmutable $feedUpdated, \DateTimeImmutable $handledAt, CsafDocumentOutcome $outcome)
@@ -140,10 +142,11 @@ class CsafDocumentRecord
      */
     public function recordFailure(\DateTimeImmutable $feedUpdated, \DateTimeImmutable $handledAt, string $error): void
     {
+        $feedUpdated = self::utc($feedUpdated);
         $sameVersion = CsafDocumentOutcome::Failed === $this->outcome && $feedUpdated <= $this->feedUpdated;
 
         $this->attempts = $sameVersion ? $this->attempts + 1 : 1;
-        $this->feedUpdated = self::utc($feedUpdated);
+        $this->feedUpdated = $feedUpdated;
         $this->handledAt = self::utc($handledAt);
         $this->outcome = CsafDocumentOutcome::Failed;
         $this->lastError = $error;
@@ -210,12 +213,17 @@ class CsafDocumentRecord
     }
 
     /**
-     * The columns carry no time zone and are read back as UTC (`date.timezone`). Feed stamps come
-     * with the provider's offset (`+02:00` and the like); stored unconverted, the wall-clock time
-     * would be read back as UTC and the pending comparison would be off by hours.
+     * The columns are `timestamptz` (#351): they store the instant whatever `date.timezone` is.
+     * Until #351 they carried no zone, were written as UTC and read back in the PHP time zone —
+     * with `Europe/Berlin` every record looked one or two hours older and stayed pending forever.
+     *
+     * UTC keeps the in-memory value equal to what the database hands back. Whole seconds because
+     * the columns hold no fractions: a stamp with microseconds (CISA OT) would otherwise compare as
+     * newer than its own record. The feed readers cut the fractions already; this keeps a caller
+     * that bypasses them from reintroducing the loop.
      */
     private static function utc(\DateTimeImmutable $instant): \DateTimeImmutable
     {
-        return $instant->setTimezone(new \DateTimeZone('UTC'));
+        return DocumentLedger::wholeSeconds($instant)->setTimezone(new \DateTimeZone('UTC'));
     }
 }
