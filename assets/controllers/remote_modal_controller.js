@@ -41,6 +41,8 @@ export default class extends Controller {
         const { url, primaryUrl, title } = event.params;
 
         this.titleTarget.textContent = title;
+        // #363: the title is cut to one line — the tooltip keeps the full text in reach.
+        this.titleTarget.title = title;
         if (this.hasPrimaryLinkTarget) {
             this.primaryLinkTarget.classList.add('d-none');
         }

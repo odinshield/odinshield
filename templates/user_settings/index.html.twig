@@ -4,33 +4,22 @@
 -#}
 {% extends 'base.html.twig' %}
 
+{# #362: header and form share one centred column, so the title lines up with the form card. #}
+{% set form_column = 'col-lg-8' %}
+
 {% block title %}{{ 'settings.title'|trans }} - OdinShield{% endblock %}
 
 {% block page_header %}
-<div class="page-header d-print-none">
-    <div class="container-xl">
-        <div class="row g-2 align-items-center">
-            <div class="col-auto">
-                <a href="{{ path('app_dashboard') }}" class="btn btn-ghost-secondary">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                         stroke-linejoin="round" class="icon">
-                        <path d="M15 6l-6 6l6 6"/>
-                    </svg>
-                    {{ 'common.cancel'|trans }}
-                </a>
-            </div>
-            <div class="col">
-                <h1 class="page-title">{{ 'settings.title'|trans }}</h1>
-            </div>
-        </div>
-    </div>
-</div>
+{{ include('_include/_form_page_header.html.twig', {
+    'back_url': path('app_dashboard'),
+    'back_label': 'common.cancel',
+    'title': 'settings.title',
+}) }}
 {% endblock %}
 
 {% block body %}
 <div class="row row-cards justify-content-center">
-    <div class="col-lg-8">
+    <div class="{{ form_column }}">
         {# #343: a disabled form means the shared demo account (DemoAccountLock) — say why nothing can be saved. #}
         {% if form.vars.disabled %}
             <div class="alert alert-info mb-3" role="status">

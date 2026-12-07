@@ -165,7 +165,7 @@ OdinShield automatically calculates how urgently action is required. The <strong
 
 If a vulnerability is flagged **Actively exploited in the wild**, OdinShield doubles its effective risk on every occurrence. A score of 32 (Medium) becomes 64 (High). The score range is therefore 1 to 480; the class thresholds in the table above stay the same.
 
-- **Deviation from BSI-CS 093:** the BSI formula does not consider whether a gap is already being attacked; OdinShield adds this deliberately.
+- **Active exploitation counts:** the effective risk deliberately takes into account whether a gap is already being attacked.
 - **Source doesn't matter:** the doubling applies as soon as the flag is set – whether by the daily CISA KEV check or by hand in the form, for example after a BSI warning.
 - **Removing it:** untick the flag in the form and the risk drops again immediately. If one of the entry's CVEs is still on the KEV list and the entry is not closed out, the next daily run sets the flag – and with it the doubling – again.
 - **EPSS is not included:** the EPSS score is an estimate that changes daily and is missing for many CVEs. It helps your own assessment but does not change the effective risk.

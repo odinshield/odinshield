@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 Pragmatic vulnerability management — track software vulnerabilities across your asset
 groups and prioritise remediation by an **effective risk score** derived from severity,
-asset criticality, network exposure and data sensitivity (BSI-CS 093). OdinShield pulls
+asset criticality, network exposure and data sensitivity. OdinShield pulls
 CSAF advisories automatically, enriches findings with exploitation data, and notifies the
 responsible owners by mail.
 

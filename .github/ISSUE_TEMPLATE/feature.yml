@@ -16,7 +16,7 @@ body:
     id: problem
     attributes:
       label: Problem / motivation
-      description: Which pain point or requirement is behind this? A reference to BSI-CS 093 or another standard helps if there is one.
+      description: Which pain point or requirement is behind this? A reference to a standard or regulation helps if there is one.
     validations:
       required: true
   - type: textarea

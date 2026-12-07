@@ -25,11 +25,3 @@ parameters:
             path: src/Entity/Vulnerability.php
             message: '#\$discoveredAt type mapping mismatch#'
             count: 1
-        # getAllowedEnvs() is called by the framework through KernelTrait's private
-        # method; PHPStan cannot trace the trait-scoped call to this override and
-        # reports it as unused. The override is effective (enforces APP_ENV values).
-        -
-            identifier: method.unused
-            path: src/Kernel.php
-            message: '#Method App\\Kernel::getAllowedEnvs\(\) is unused#'
-            count: 1

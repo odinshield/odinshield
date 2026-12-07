@@ -17,10 +17,12 @@
 
 <div class="modal modal-blur fade" id="{{ modal_id }}" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="{{ modal_id }}-title"
      data-remote-modal-target="dialog">
-    <div class="modal-dialog {{ modal_size }} modal-dialog-centered">
+    {# #363: header and footer stay put and only the body scrolls, so close and edit are always
+       in reach; the title keeps to one line (full text as tooltip, set by the controller). #}
+    <div class="modal-dialog {{ modal_size }} modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="{{ modal_id }}-title" data-remote-modal-target="title"></h5>
+                <h5 class="modal-title text-truncate" id="{{ modal_id }}-title" data-remote-modal-target="title"></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"
                         aria-label="{{ 'common.close'|trans }}"></button>
             </div>
