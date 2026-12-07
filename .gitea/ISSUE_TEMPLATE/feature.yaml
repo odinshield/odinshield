@@ -16,7 +16,7 @@ body:
     id: problem
     attributes:
       label: Problem / Motivation
-      description: Welcher Schmerzpunkt oder welche Anforderung steckt dahinter? (z. B. BSI-CS 093 Bezug)
+      description: Welcher Schmerzpunkt oder welche Anforderung steckt dahinter? Ein Bezug auf eine Norm oder Vorgabe hilft, falls es einen gibt.
     validations:
       required: true
   - type: textarea

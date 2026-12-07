@@ -125,13 +125,17 @@ final class SoftwareController extends AbstractController
             try {
                 $entityManager->flush();
                 break;
-                // @phpstan-ignore-next-line catch.neverThrown — Doctrine throws this from flush() conditionally
             } catch (OptimisticLockException $e) {
                 if (++$attempt >= 2) {
                     throw $e;
                 }
                 $registry->resetManager();
                 $entityManager = $registry->getManager();
+                // The registry hands out a generic ObjectManager; the retry needs the ORM one,
+                // whose flush() is the one that raises OptimisticLockException.
+                if (!$entityManager instanceof EntityManagerInterface) {
+                    throw new \LogicException(\sprintf('Expected an ORM entity manager, got "%s".', get_debug_type($entityManager)));
+                }
                 $fresh = $entityManager->find(Software::class, $software->getId());
                 if (null === $fresh) {
                     throw $e;

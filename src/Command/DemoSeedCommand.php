@@ -13,14 +13,21 @@ use App\Entity\AssetGroup;
 use App\Entity\AssetType;
 use App\Entity\Software;
 use App\Entity\User;
+use App\Entity\UserGroup;
 use App\Entity\Vendor;
+use App\Entity\Vulnerability;
 use App\Enum\AssetCriticality;
 use App\Enum\AssetExposure;
 use App\Enum\DataSensitivity;
 use App\Enum\MaintenanceSource;
+use App\Enum\VulnerabilitySource;
+use App\Enum\VulnerabilityStatus;
 use App\Repository\UserRepository;
+use DH\Auditor\Auditor;
+use DH\Auditor\User\User as AuditUser;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -35,10 +42,14 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * Runs in every environment (the demo is prod), only ever adds and recognises everything it made
  * by name or key, so a second run creates nothing. The published demo account is deliberately not
  * created here: its password does not belong in the code (odinshield:user:add --password-stdin).
+ *
+ * #365: building the reference dump is seed → csaf:run --sync (until nothing is left) →
+ * exploitation:run --sync → this command with --after-import → pg_dump. The second step dates the
+ * findings across the last 15 months and adds three fictional case histories; it is idempotent too.
  */
 #[AsCommand(
     name: 'odinshield:demo:seed',
-    description: 'Seeds reference data for a demo instance: fictional users and asset groups, importable software.',
+    description: 'Seeds reference data for a demo instance: fictional users, teams and asset groups, importable software.',
 )]
 class DemoSeedCommand
 {
@@ -49,6 +60,8 @@ class DemoSeedCommand
         'j.beispiel' => ['first' => 'Julia', 'last' => 'Beispiel', 'roles' => []],
         't.platzhalter' => ['first' => 'Tom', 'last' => 'Platzhalter', 'roles' => []],
         'l.muster' => ['first' => 'Lena', 'last' => 'Muster', 'roles' => []],
+        // #365: closing is an ISB act (4-eyes) — the fictional histories need one to sign off.
+        'k.pruefer' => ['first' => 'Katrin', 'last' => 'Prüfer', 'roles' => [User::ROLE_ISB]],
     ];
 
     /** @var array<string, string> vendor key => display name */
@@ -75,23 +88,30 @@ class DemoSeedCommand
 
     /**
      * Keyed by a seed-internal id that ASSET_GROUPS refers to. `eolInDays` only on the fictional
-     * in-house product: a real product's end of support must not be invented.
+     * in-house product: a real product's end of support must not be invented — `eol` is the
+     * published date (endoflife.date, read 2026-12-04).
      *
-     * @var array<string, array{vendor: string, name: string, productKey: string, version: string, source: MaintenanceSource, owner: string, eolInDays?: int}>
+     * #365: `aliases` are other names of the same product. They take part in matching, so they
+     * live here, before the import. Checked against 53 BSI WID documents on FortiOS, MySQL and PHP
+     * (2026-12-04): BSI names neither alias, so they add no hit; the look-alikes BSI does name
+     * (FortiProxy, FortiManager, ZendPHP, nginx Plus, Firefox for ESR) are other products and must
+     * never become aliases.
+     *
+     * @var array<string, array{vendor: string, name: string, productKey: string, version: string, source: MaintenanceSource, owner: string, eolInDays?: int, eol?: string, aliases?: list<string>}>
      */
     private const array SOFTWARE = [
         'nginx' => ['vendor' => 'nginx', 'name' => 'nginx', 'productKey' => 'nginx', 'version' => '1.28.0', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann'],
         'openssl' => ['vendor' => 'openssl', 'name' => 'OpenSSL', 'productKey' => 'openssl', 'version' => '3.0.15', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann'],
-        'php' => ['vendor' => 'php', 'name' => 'PHP', 'productKey' => 'php', 'version' => '8.3.10', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann'],
+        'php' => ['vendor' => 'php', 'name' => 'PHP', 'productKey' => 'php', 'version' => '8.3.10', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann', 'eol' => '2027-12-31'],
         'wordpress' => ['vendor' => 'wordpress', 'name' => 'WordPress', 'productKey' => 'wordpress', 'version' => '6.8.0', 'source' => MaintenanceSource::Import, 'owner' => 'j.beispiel'],
         'spring' => ['vendor' => 'vmware_tanzu', 'name' => 'Spring Framework', 'productKey' => 'spring_framework', 'version' => '6.1.0', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann'],
         'jackson' => ['vendor' => 'fasterxml', 'name' => 'Jackson', 'productKey' => 'jackson', 'version' => '2.18.0', 'source' => MaintenanceSource::Import, 'owner' => 'e.mustermann'],
         'postgresql' => ['vendor' => 'postgresql', 'name' => 'PostgreSQL', 'productKey' => 'postgresql', 'version' => '16.4', 'source' => MaintenanceSource::Import, 'owner' => 't.platzhalter'],
-        'mysql' => ['vendor' => 'oracle', 'name' => 'MySQL', 'productKey' => 'mysql', 'version' => '8.0.36', 'source' => MaintenanceSource::Import, 'owner' => 't.platzhalter'],
+        'mysql' => ['vendor' => 'oracle', 'name' => 'MySQL', 'productKey' => 'mysql', 'version' => '8.0.36', 'source' => MaintenanceSource::Import, 'owner' => 't.platzhalter', 'eol' => '2026-04-30', 'aliases' => ['MySQL Server']],
         'kernel' => ['vendor' => 'linux', 'name' => 'Linux Kernel', 'productKey' => 'linux_kernel', 'version' => '6.12', 'source' => MaintenanceSource::Import, 'owner' => 'm.mustermann'],
         // Debian and Ubuntu are left out on purpose: BSI names them mostly without a version, which
         // matches as "any version" and buried the demo under ~400 distribution advisories.
-        'fortios' => ['vendor' => 'fortinet', 'name' => 'FortiOS', 'productKey' => 'fortios', 'version' => '7.4.8', 'source' => MaintenanceSource::Import, 'owner' => 'm.mustermann'],
+        'fortios' => ['vendor' => 'fortinet', 'name' => 'FortiOS', 'productKey' => 'fortios', 'version' => '7.4.8', 'source' => MaintenanceSource::Import, 'owner' => 'm.mustermann', 'eol' => '2028-11-11', 'aliases' => ['FortiGate']],
         'opnsense' => ['vendor' => 'opnsense', 'name' => 'OPNsense', 'productKey' => 'opnsense', 'version' => '26.7.2', 'source' => MaintenanceSource::Import, 'owner' => 'm.mustermann'],
         'systemd' => ['vendor' => 'freedesktop', 'name' => 'systemd', 'productKey' => 'systemd', 'version' => '257', 'source' => MaintenanceSource::Import, 'owner' => 'm.mustermann'],
         'gitlab' => ['vendor' => 'gitlab', 'name' => 'GitLab', 'productKey' => 'gitlab', 'version' => '19.2.0', 'source' => MaintenanceSource::Import, 'owner' => 'l.muster'],
@@ -134,6 +154,42 @@ class DemoSeedCommand
         'Team-Chat' => ['type' => 'Kollaboration', 'description' => 'Interner Chat für Teams und Projekte.', 'criticality' => AssetCriticality::Medium, 'exposure' => AssetExposure::Intranet, 'sensitivity' => DataSensitivity::Internal, 'owner' => 'j.beispiel', 'software' => ['mattermost']],
     ];
 
+    /**
+     * #361: teams that see the vulnerabilities of their asset types without a bypass role. Groups
+     * hang on asset types, not asset groups — a new asset group joins its team through its type.
+     *
+     * @var array<string, array{description: string, types: list<string>, users: list<string>}>
+     */
+    private const array USER_GROUPS = [
+        'Webteam' => ['description' => 'Betreut die Webanwendungen und die Werkzeuge für die Zusammenarbeit.', 'types' => ['Webanwendung', 'Kollaboration'], 'users' => ['j.beispiel']],
+        'Datenbanken' => ['description' => 'Betreibt die relationalen Datenbanken.', 'types' => ['Datenbank'], 'users' => ['t.platzhalter']],
+        'Plattform & SIEM' => ['description' => 'Betreibt Server, CI/CD und die zentrale Protokollierung.', 'types' => ['Server & Plattform'], 'users' => ['l.muster']],
+        'Netzwerk' => ['description' => 'Betreibt Firewalls und Netzkomponenten.', 'types' => ['Netzwerk & Sicherheit'], 'users' => ['m.mustermann']],
+    ];
+
+    /**
+     * #365: fictional case histories, told by the seeded people. Each takes the newest open
+     * imported finding of its asset group that is old enough for all steps; `day` counts from its
+     * creation date. `occurrence` sets every occurrence of the finding (#9 guard before terminal).
+     *
+     * @var list<array{group: string, steps: list<array{day: int, by: string, status: VulnerabilityStatus, occurrence?: VulnerabilityStatus, assignee?: string, comment?: string}>}>
+     */
+    private const array HISTORIES = [
+        ['group' => 'Kundenportal', 'steps' => [
+            ['day' => 2, 'by' => 'e.mustermann', 'status' => VulnerabilityStatus::InProgress, 'assignee' => 'j.beispiel', 'comment' => 'An das Webteam übergeben, Update für das nächste Wartungsfenster eingeplant.'],
+            ['day' => 9, 'by' => 'j.beispiel', 'status' => VulnerabilityStatus::Resolved, 'occurrence' => VulnerabilityStatus::Resolved, 'comment' => 'Hersteller-Update im Wartungsfenster eingespielt, Dienst neu gestartet und Version geprüft.'],
+            ['day' => 12, 'by' => 'k.pruefer', 'status' => VulnerabilityStatus::Closed, 'comment' => 'Behebung nachvollzogen, Fall geschlossen.'],
+        ]],
+        ['group' => 'Warenwirtschaft', 'steps' => [
+            ['day' => 3, 'by' => 't.platzhalter', 'status' => VulnerabilityStatus::InProgress],
+            ['day' => 10, 'by' => 't.platzhalter', 'status' => VulnerabilityStatus::Accepted, 'occurrence' => VulnerabilityStatus::Accepted, 'comment' => 'Kein Update mehr vor der Ablösung der Warenwirtschaft im Frühjahr. Die Datenbank ist nur aus dem internen Netz erreichbar, das Risiko wird bis dahin getragen.'],
+            ['day' => 14, 'by' => 'k.pruefer', 'status' => VulnerabilityStatus::Closed, 'comment' => 'Risikoakzeptanz geprüft und gegengezeichnet.'],
+        ]],
+        ['group' => 'Perimeter-Firewall', 'steps' => [
+            ['day' => 1, 'by' => 'm.mustermann', 'status' => VulnerabilityStatus::InProgress, 'comment' => 'Update auf die korrigierte FortiOS-Version für das Wartungsfenster am Wochenende beantragt.'],
+        ]],
+    ];
+
     /** @var array<string, array{created: int, existing: int}> */
     private array $stats = [];
 
@@ -141,18 +197,28 @@ class DemoSeedCommand
         private readonly EntityManagerInterface $entityManager,
         private readonly UserRepository $userRepository,
         private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly Auditor $auditor,
     ) {
     }
 
-    public function __invoke(SymfonyStyle $io): int
-    {
+    public function __invoke(
+        SymfonyStyle $io,
+        #[Option(description: 'Run the step after the CSAF import instead: spread creation dates, add fictional case histories.')]
+        bool $afterImport = false,
+    ): int {
+        if ($afterImport) {
+            return $this->afterImport($io);
+        }
+
         $io->title('Seeding demo reference data');
         $this->stats = [];
 
         $users = $this->seedUsers();
         $vendors = $this->seedVendors();
         $software = $this->seedSoftware($vendors, $users);
-        $this->seedAssetGroups($this->seedAssetTypes(), $software, $users);
+        $types = $this->seedAssetTypes();
+        $this->seedAssetGroups($types, $software, $users);
+        $this->seedUserGroups($types, $users);
 
         $this->entityManager->flush();
 
@@ -242,6 +308,10 @@ class DemoSeedCommand
                 if (isset($data['eolInDays'])) {
                     $item->setEolDate(new \DateTimeImmutable(\sprintf('today +%d days', $data['eolInDays'])));
                 }
+                if (isset($data['eol'])) {
+                    $item->setEolDate(new \DateTimeImmutable($data['eol']));
+                }
+                $item->setAliases($data['aliases'] ?? null);
                 $this->entityManager->persist($item);
             }
             $software[$id] = $item;
@@ -298,6 +368,220 @@ class DemoSeedCommand
                 $group->addSoftware($software[$id]);
             }
         }
+    }
+
+    /**
+     * @param array<string, AssetType> $types
+     * @param array<string, User>      $users
+     */
+    private function seedUserGroups(array $types, array $users): void
+    {
+        foreach (self::USER_GROUPS as $name => $data) {
+            $group = $this->entityManager->getRepository(UserGroup::class)->findOneBy(['name' => $name]);
+            $this->count('User groups', null === $group);
+            if (null === $group) {
+                $group = (new UserGroup())->setName($name)->setDescription($data['description']);
+                $this->entityManager->persist($group);
+            }
+
+            foreach ($data['types'] as $type) {
+                $this->count('User group links', !$group->getAssetTypes()->contains($types[$type]));
+                $group->addAssetType($types[$type]);
+            }
+            foreach ($data['users'] as $username) {
+                $this->count('User group links', !$group->getUsers()->contains($users[$username]));
+                $group->addUser($users[$username]);
+            }
+        }
+    }
+
+    /**
+     * #365: runs after `csaf:run --sync` and `exploitation:run --sync`, before `pg_dump`. Only for the
+     * demo — nothing calls it on its own. Plain SQL where history must not be rewritten into the
+     * audit trail; the fictional histories go through the entities so dh/auditor writes them itself.
+     */
+    private function afterImport(SymfonyStyle $io): int
+    {
+        $io->title('Demo: step after the import');
+        $this->stats = [];
+
+        $users = [];
+        foreach (array_keys(self::USERS) as $username) {
+            $user = $this->userRepository->findOneByUsernameCaseInsensitive($username);
+            if (null === $user) {
+                $io->error(\sprintf('User "%s" is missing — run odinshield:demo:seed first.', $username));
+
+                return Command::FAILURE;
+            }
+            $users[$username] = $user;
+        }
+
+        $this->spreadCreationDates();
+        foreach (self::HISTORIES as $history) {
+            $this->playHistory($io, $history, $users);
+        }
+
+        $io->table(['', 'changed', 'unchanged'], array_map(
+            static fn (string $kind, array $counts): array => [$kind, $counts['created'], $counts['existing']],
+            array_keys($this->stats),
+            $this->stats,
+        ));
+        $io->success(\sprintf('Step after the import done: %d change(s).', array_sum(array_column($this->stats, 'created'))));
+
+        return Command::SUCCESS;
+    }
+
+    /**
+     * The dashboard counts findings per month of `created_at`, and the import creates all of them on
+     * the day the dump is built. A finding published within the last 15 months is dated to its
+     * advisory; the older backlog is spread over the first two months of that window, as if it had
+     * been taken over when the tool went live. Only rows more than a day younger than their target
+     * move, so a second run changes nothing.
+     */
+    private function spreadCreationDates(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $moved = (int) $connection->executeStatement(<<<'SQL'
+            WITH target AS (
+                SELECT id, LEAST(
+                    CASE WHEN discovered_at >= CAST(:window_start AS timestamp) THEN discovered_at
+                         ELSE CAST(:window_start AS timestamp) + make_interval(days => (id * 7) % 60) END
+                    + make_interval(mins => 480 + (id * 37) % 540),
+                    CAST(:now AS timestamp)) AS created
+                FROM vulnerability
+            )
+            UPDATE vulnerability v SET created_at = t.created, updated_at = t.created
+            FROM target t
+            WHERE v.id = t.id AND v.created_at > t.created + INTERVAL '1 day'
+            SQL, [
+            'window_start' => (new \DateTimeImmutable('today -15 months'))->format('Y-m-d H:i:s'),
+            'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+        ]);
+        $total = (int) $connection->fetchOne('SELECT COUNT(*) FROM vulnerability');
+        $this->stats['Creation dates'] = ['created' => $moved, 'existing' => $total - $moved];
+
+        // What the import wrote on the build day belongs to the moved creation date as well.
+        $connection->executeStatement(<<<'SQL'
+            UPDATE vulnerability_occurrence o SET created_at = v.created_at, updated_at = v.created_at
+            FROM vulnerability v
+            WHERE o.vulnerability_id = v.id AND o.created_at > v.created_at + INTERVAL '1 day'
+            SQL);
+        $connection->executeStatement(<<<'SQL'
+            UPDATE vulnerability_audit a SET created_at = v.created_at
+            FROM vulnerability v
+            WHERE a.object_id = CAST(v.id AS varchar) AND a.blame_user IS NULL AND a.created_at > v.created_at + INTERVAL '1 day'
+            SQL);
+        $connection->executeStatement(<<<'SQL'
+            UPDATE vulnerability_occurrence_audit a SET created_at = o.created_at
+            FROM vulnerability_occurrence o
+            WHERE a.object_id = CAST(o.id AS varchar) AND a.blame_user IS NULL AND a.created_at > o.created_at + INTERVAL '1 day'
+            SQL);
+    }
+
+    /**
+     * @param array{group: string, steps: list<array{day: int, by: string, status: VulnerabilityStatus, occurrence?: VulnerabilityStatus, assignee?: string, comment?: string}>} $history
+     * @param array<string, User>                                                                                                                                                 $users
+     */
+    private function playHistory(SymfonyStyle $io, array $history, array $users): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $kind = 'Case histories';
+        $first = $history['steps'][0]['by'];
+
+        // Seeded people never log in, so an audit row in their name can only stem from this step.
+        $done = $connection->fetchOne(<<<'SQL'
+            SELECT 1 FROM vulnerability_audit a
+            JOIN vulnerability_occurrence o ON a.object_id = CAST(o.vulnerability_id AS varchar)
+            JOIN asset_group g ON g.id = o.asset_group_id
+            WHERE a.blame_user = :by AND g.name = :group
+            LIMIT 1
+            SQL, ['by' => $first, 'group' => $history['group']]);
+        if (false !== $done) {
+            $this->count($kind, false);
+
+            return;
+        }
+
+        $lastDay = max(0, ...array_column($history['steps'], 'day'));
+        $id = $connection->fetchOne(<<<'SQL'
+            SELECT v.id FROM vulnerability v
+            JOIN vulnerability_occurrence o ON o.vulnerability_id = v.id
+            JOIN asset_group g ON g.id = o.asset_group_id
+            WHERE g.name = :group AND v.source = :source AND v.status = :status AND v.created_at <= CAST(:latest AS timestamp)
+            ORDER BY v.created_at DESC, v.id
+            LIMIT 1
+            SQL, [
+            'group' => $history['group'],
+            'source' => VulnerabilitySource::Csaf->value,
+            'status' => VulnerabilityStatus::Open->value,
+            'latest' => (new \DateTimeImmutable(\sprintf('-%d days', $lastDay + 2)))->format('Y-m-d H:i:s'),
+        ]);
+        $vulnerability = false === $id ? null : $this->entityManager->find(Vulnerability::class, (int) $id);
+        if (null === $vulnerability) {
+            $io->warning(\sprintf('No open imported finding in "%s" old enough for its history — skipped.', $history['group']));
+
+            return;
+        }
+
+        $configuration = $this->auditor->getConfiguration();
+        $previousProvider = $configuration->getUserProvider();
+        $start = $vulnerability->getCreatedAt();
+        $at = $start;
+        try {
+            foreach ($history['steps'] as $index => $step) {
+                $at = $start->modify(\sprintf('+%d days', $step['day']))->setTime(9 + $index, 15 * $index);
+                $this->playStep($vulnerability, $step, $users, $at);
+            }
+        } finally {
+            if (null !== $previousProvider) {
+                $configuration->setUserProvider($previousProvider);
+            }
+        }
+
+        // The entities stamp "now"; the case happened at its own pace.
+        $connection->executeStatement('UPDATE vulnerability SET updated_at = CAST(:at AS timestamp) WHERE id = :id', ['at' => $at->format('Y-m-d H:i:s'), 'id' => $vulnerability->getId()]);
+        $connection->executeStatement('UPDATE vulnerability_occurrence SET updated_at = CAST(:at AS timestamp) WHERE vulnerability_id = :id', ['at' => $at->format('Y-m-d H:i:s'), 'id' => $vulnerability->getId()]);
+        $this->count($kind, true);
+    }
+
+    /**
+     * @param array{day: int, by: string, status: VulnerabilityStatus, occurrence?: VulnerabilityStatus, assignee?: string, comment?: string} $step
+     * @param array<string, User>                                                                                                             $users
+     */
+    private function playStep(Vulnerability $vulnerability, array $step, array $users, \DateTimeImmutable $at): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $author = $users[$step['by']];
+        $this->auditor->getConfiguration()->setUserProvider(
+            static fn (): AuditUser => new AuditUser((string) $author->getId(), $author->getUserIdentifier()),
+        );
+        $lastVulnerabilityAudit = (int) $connection->fetchOne('SELECT COALESCE(MAX(id), 0) FROM vulnerability_audit');
+        $lastOccurrenceAudit = (int) $connection->fetchOne('SELECT COALESCE(MAX(id), 0) FROM vulnerability_occurrence_audit');
+
+        if (isset($step['occurrence'])) {
+            foreach ($vulnerability->getOccurrences() as $occurrence) {
+                $occurrence->setStatus($step['occurrence']);
+                $occurrence->setResolvedAt($step['occurrence']->isRemediationOutcome() ? $at : null);
+            }
+        }
+        $vulnerability->setStatus($step['status']);
+        if ($step['status']->isRemediationOutcome() && null === $vulnerability->getResolvedAt()) {
+            $vulnerability->setResolvedAt($at);
+        }
+        if (isset($step['assignee'])) {
+            $vulnerability->setResponsibleUser($users[$step['assignee']]);
+        }
+        if (isset($step['comment'])) {
+            // Same shape as a comment written in the app (VulnerabilityController::appendRemediationComment).
+            $entry = \sprintf('[%s] %s (%s): %s', $at->format('Y-m-d'), $author->getFullName(), $author->getUserIdentifier(), $step['comment']);
+            $existing = $vulnerability->getRemediationComment();
+            $vulnerability->setRemediationComment(null !== $existing && '' !== trim($existing) ? $existing."\n\n".$entry : $entry);
+        }
+        $this->entityManager->flush();
+
+        $stamp = ['at' => $at->format('Y-m-d H:i:s')];
+        $connection->executeStatement('UPDATE vulnerability_audit SET created_at = CAST(:at AS timestamp) WHERE id > :after', $stamp + ['after' => $lastVulnerabilityAudit]);
+        $connection->executeStatement('UPDATE vulnerability_occurrence_audit SET created_at = CAST(:at AS timestamp) WHERE id > :after', $stamp + ['after' => $lastOccurrenceAudit]);
     }
 
     private function count(string $kind, bool $created): void

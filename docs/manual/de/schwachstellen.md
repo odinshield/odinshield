@@ -165,7 +165,7 @@ OdinShield berechnet automatisch, wie dringend gehandelt werden muss. Das **effe
 
 Ist eine Schwachstelle als **Wird aktiv ausgenutzt** gekennzeichnet, verdoppelt OdinShield ihr effektives Risiko auf jedem Vorkommen. Aus einem Wert von 32 (Mittel) wird so 64 (Hoch). Der Wertebereich reicht damit von 1 bis 480; die Grenzen der Klassen in der Tabelle oben bleiben unverändert.
 
-- **Abweichung von BSI-CS 093:** Die BSI-Formel berücksichtigt nicht, ob eine Lücke bereits angegriffen wird; OdinShield ergänzt das bewusst.
+- **Aktive Ausnutzung zählt mit:** Das effektive Risiko berücksichtigt bewusst, ob eine Lücke bereits angegriffen wird.
 - **Herkunft egal:** Die Verdopplung gilt, sobald das Kennzeichen gesetzt ist – ob durch den täglichen Abgleich mit der CISA-KEV-Liste oder von Hand im Formular, etwa nach einer Warnung des BSI.
 - **Entfernen:** Nehmen Sie den Haken im Formular heraus, sinkt das Risiko sofort wieder. Steht eine CVE des Eintrags weiter in der KEV-Liste und ist der Eintrag nicht abgeschlossen, setzt der nächste tägliche Lauf das Kennzeichen – und damit die Verdopplung – erneut.
 - **EPSS fließt nicht ein:** Der EPSS-Score ist eine täglich schwankende Schätzung und fehlt für viele CVEs. Er dient Ihnen zur Einschätzung, verändert das effektive Risiko aber nicht.
