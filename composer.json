@@ -58,8 +58,8 @@
         "symfony/twig-bundle": "8.1.*",
         "symfony/uid": "8.1.*",
         "symfony/ux-chartjs": "^3.8",
-        "symfony/ux-live-component": "^3.8.1",
-        "symfony/ux-turbo": "^3.8",
+        "symfony/ux-live-component": "^3.9.1",
+        "symfony/ux-turbo": "^3.9.1",
         "symfony/validator": "8.1.*",
         "symfony/web-link": "8.1.*",
         "symfony/yaml": "8.1.*",
@@ -74,6 +74,14 @@
             "phpstan/extension-installer": true,
             "symfony/flex": true,
             "symfony/runtime": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-nfcp-1sjs-m94x": "Hotfix 2.3.7: not reachable, debug:router (dev + prod) lists no dh_auditor route; fixed in 2.4.0 (auditor-bundle 7.3.1, brings a schema migration, so not in a hotfix)",
+                "PKSA-2bmm-q557-5vc9": "Hotfix 2.3.7: commonmark renders only the manual's own Markdown files, never imported content; fixed in 2.4.0 (2.10.10)",
+                "PKSA-m1cp-gj4q-vmzp": "Hotfix 2.3.7: commonmark renders only the manual's own Markdown files, never imported content; fixed in 2.4.0 (2.10.10)",
+                "PKSA-r8hh-2rbv-9n38": "Hotfix 2.3.7: AttributesExtension is not enabled (ManualMarkdownConverterFactory); fixed in 2.4.0 (2.10.10)"
+            }
         },
         "bump-after-update": true,
         "sort-packages": true
