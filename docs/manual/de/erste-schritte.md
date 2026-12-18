@@ -91,7 +91,7 @@ Diese drei Bereiche werden Sie täglich nutzen:
 * **Zwei Zahlen je Karte.** Links **Global** über alle Schwachstellen, rechts **Dir zugewiesen** – nur Einträge, bei denen Sie selbst als Verantwortlicher eingetragen sind. Dieselbe Abgrenzung nutzt der Filter **Mir zugewiesen** in der Liste. Der Zähler an der Glocke ist enger: Er zählt nur Ihre Einträge im Status **Offen**.
 * **„Kritisch & Hoch"** zählt beide Schweregrade. Ein Klick auf die Karte führt in die Liste, gefiltert auf denselben Satz – die Zahl dort stimmt mit der Karte überein.
 * **Gezählt wird der aktive Bestand:** Offen, In Bearbeitung, Behoben und Zurückgestellt. Geschlossene und als Risiko akzeptierte Schwachstellen sind nicht enthalten.
-* **„Support-Ende nähert sich"** listet Software, deren End-of-Life innerhalb der nächsten **90 Tage** liegt oder bereits überschritten ist.
+* **„Sicherheitsupdates enden bald"** listet aktive Software, deren Ende der Sicherheitsupdates innerhalb der nächsten **90 Tage** liegt oder bereits überschritten ist.
 * **„Prüfung überfällig"** listet manuell gepflegte Software, die seit mehr als **30 Tagen** nicht geprüft wurde – direkt mit der Schaltfläche **Als geprüft markieren** (siehe [Inventar](inventar)).
 
 Die globale Zahl und das Monatsdiagramm sehen alle angemeldeten Personen, auch ohne Rolle oder Zuweisung. Wer in der Liste dann nichts sieht, hat keine Zugriffsrechte auf einzelne Einträge – die Liste erklärt das an Ort und Stelle.

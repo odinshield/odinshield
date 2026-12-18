@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Local Makefile settings, read with -include by the Makefile. Copy to .make.local (not
+# versioned) and fill in. Only needed for the release push and the claude container.
+
+# Git server that hosts the container registry (build-release pushes to
+# $(GITEA_HOST)/$(GITEA_OWNER)/odinshield). make claude allows $(GITEA_HOST):443 through the
+# claude container's firewall and reads the issue token from pass entry
+# gitea-claude-bot/$(GITEA_HOST).
+GITEA_HOST := git.example.org
+GITEA_OWNER := example

@@ -32,6 +32,7 @@ final class AuditCsvExporter
         private readonly AuditTimelineReader $reader,
         private readonly AuditLabelResolver $labelResolver,
         private readonly AuditValueFormatter $valueFormatter,
+        private readonly AuditDiffOrder $diffOrder,
         private readonly TranslatorInterface $translator,
     ) {
     }
@@ -98,7 +99,7 @@ final class AuditCsvExporter
         }
 
         $rows = [];
-        foreach ($diffs as $field => $diff) {
+        foreach ($this->diffOrder->sort($class, $diffs) as $field => $diff) {
             if (!\is_string($field) || str_starts_with($field, '@') || !\is_array($diff)) {
                 continue;
             }

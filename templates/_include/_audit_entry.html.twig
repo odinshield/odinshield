@@ -109,7 +109,7 @@
 #}
 {% macro audit_diffs(entry, entity_class = null) %}
     {% set type = entry.type %}
-    {% set diffs = entry.getDiffs() %}
+    {% set diffs = audit_sorted_diffs(entry, entity_class) %}
     {% if diffs is not empty %}
         <div class="timeline-diffs">
             {% if type in ['associate', 'dissociate'] %}

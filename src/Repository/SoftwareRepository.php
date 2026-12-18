@@ -85,7 +85,7 @@ class SoftwareRepository extends ServiceEntityRepository
     }
 
     /**
-     * Software approaching end of support within $window from now.
+     * Software whose security updates end within $window from now, or already ended (#390).
      * Pass $responsibleUser to restrict results to software the user is responsible for.
      *
      * @return list<Software>
@@ -109,6 +109,27 @@ class SoftwareRepository extends ServiceEntityRepository
         }
 
         return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Software whose end of security updates falls on the day it was superseded — the footprint
+     * of the removed successor action "Mark EOL", which wrote the moment of the action into both
+     * fields (#390). A hand-entered date on that same day is possible, so this lists candidates.
+     *
+     * @return list<Software>
+     */
+    public function findEolDateFromSuccessorAction(): array
+    {
+        return $this->createQueryBuilder('s')
+            ->leftJoin('s.vendor', 'v')->addSelect('v')
+            ->andWhere('s.eolDate IS NOT NULL')
+            ->andWhere('s.supersededAt >= s.eolDate')
+            ->andWhere("s.supersededAt < DATE_ADD(s.eolDate, 1, 'day')")
+            ->orderBy('v.name', \SortDirection::Ascending)
+            ->addOrderBy('s.name', \SortDirection::Ascending)
+            ->addOrderBy('s.version', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
     }
 
     /**

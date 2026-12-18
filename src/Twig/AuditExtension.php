@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Twig;
 
+use App\Audit\AuditDiffOrder;
 use App\Audit\AuditLabelResolver;
 use App\Audit\AuditObjectLabel;
 use App\Audit\AuditValueFormatter;
@@ -24,6 +25,7 @@ final class AuditExtension extends AbstractExtension
         private readonly Reader $reader,
         private readonly AuditLabelResolver $labelResolver,
         private readonly AuditValueFormatter $valueFormatter,
+        private readonly AuditDiffOrder $diffOrder,
     ) {
     }
 
@@ -34,7 +36,20 @@ final class AuditExtension extends AbstractExtension
             new TwigFunction('audit_object_label', $this->objectLabel(...)),
             new TwigFunction('audit_field', $this->valueFormatter->fieldLabel(...)),
             new TwigFunction('audit_value', $this->valueFormatter->format(...)),
+            new TwigFunction('audit_sorted_diffs', $this->sortedDiffs(...)),
         ];
+    }
+
+    /**
+     * Diff of an entry in the entity's field order — the JSONB column does not keep it (#396).
+     *
+     * @param class-string|null $entityClass
+     *
+     * @return array<array-key, mixed>
+     */
+    public function sortedDiffs(Entry $entry, ?string $entityClass): array
+    {
+        return $this->diffOrder->sort($entityClass, $entry->getDiffs());
     }
 
     /**

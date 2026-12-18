@@ -77,7 +77,12 @@ class Software implements HasIdInterface
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $aliases = null;
 
-    #[ORM\Column(nullable: true)]
+    /**
+     * End of the security updates this organisation actually receives (#390): the vendor's
+     * regular support, or the end of purchased extended support (ESU, ELS) where a contract
+     * exists. Not end of sale. A plain calendar day, hence `DATE`.
+     */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $eolDate = null;
 
     #[ORM\Column(enumType: MaintenanceSource::class, options: ['default' => 'manual'])]

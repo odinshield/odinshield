@@ -53,9 +53,9 @@ Das maschinenlesbare Format für Sicherheitswarnungen von Behörden und Herstell
 
 Eine Zahl (1-480), die beschreibt, wie dringend eine Behebung wirklich ist. Es kombiniert die Schwere der Lücke mit der Wichtigkeit Ihrer Infrastruktur; ist die Lücke als *Wird aktiv ausgenutzt* gekennzeichnet, verdoppelt sich der Wert.
 
-### End-of-Life (EOL)
+### Ende der Sicherheitsupdates
 
-Das Datum, an dem der Support für eine Software endet. OdinShield warnt rechtzeitig vor diesem Termin.
+Der letzte Tag, an dem Sie für eine Software-Version Sicherheitsupdates erhalten: ohne Vertrag das Ende des regulären Herstellersupports, mit gekauftem erweitertem Support (z. B. Microsoft ESU, Red Hat ELS) dessen Ende. Das Ende des Verkaufs ist etwas anderes – ein Produkt kann längst nicht mehr bestellbar sein und trotzdem Updates bekommen. OdinShield warnt 90 Tage vorher im Dashboard. Ältere Versionen nannten das Feld „End of Life“ (EOL).
 
 ### EPSS
 

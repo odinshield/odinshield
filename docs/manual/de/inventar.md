@@ -68,6 +68,16 @@ OdinShield hilft Ihnen, Ihr Inventar aktuell zu halten. Die **Pflege-Quelle** ei
 * **Prüfung festhalten:** Haben Sie eine manuell gepflegte Software gegen die Herstellermeldungen geprüft, klicken Sie auf **Als geprüft markieren** – im Zeilenmenü der Software-Liste oder direkt im Dashboard-Widget „Prüfung überfällig". Das setzt „Zuletzt geprüft" auf heute. Die Schaltfläche sehen ISB, Software-Owner und die verantwortliche Person der Software.
 * **Automatisierung:** Setzen Sie die Pflege-Quelle auf **Import** — dann prüft der CSAF-Import die Software gegen jede Meldung. Jeder erfolgreiche Import-Lauf gilt als Review, solche Software erscheint nie als überfällig.
 
+## Ende der Sicherheitsupdates eintragen
+
+Das Feld **Ende der Sicherheitsupdates** hält fest, bis zu welchem Tag Sie für diese Version Sicherheitsupdates erhalten. Liegt der Tag weniger als 90 Tage entfernt, erscheint die aktive Software im Dashboard-Widget „Sicherheitsupdates enden bald“; ist er überschritten, trägt sie in der Liste das Kennzeichen **Updates beendet**.
+
+* **Ohne Vertrag:** Tragen Sie das Ende des regulären Herstellersupports ein – den Tag, bis zu dem der Hersteller für diese Version Sicherheitsupdates veröffentlicht.
+* **Mit erweitertem Support:** Haben Sie bezahlten erweiterten Support gekauft (z. B. Microsoft ESU, Red Hat ELS), tragen Sie dessen Ende ein. Ohne Vertrag gilt dieses Datum nicht – sonst wirkt die Software länger geschützt, als sie ist.
+* **Nicht das Ende des Verkaufs:** Hersteller nennen oft mehrere Termine. Ende des Verkaufs, letzte Bestellung oder Ende der Reparatur sagen nichts über Sicherheitsupdates.
+
+> **Bestandsdaten einmal prüfen.** Frühere Versionen boten beim Anlegen einer Nachfolgerversion die Option „EOL setzen“. Sie schrieb den Tag des Versionswechsels in dieses Feld – ein Datum, das mit den Updates des Herstellers nichts zu tun hat. Ihre Administration listet die betroffene Software mit `odinshield:software:eol-check` auf; korrigieren oder leeren Sie das Datum dann im Software-Formular.
+
 ## Keys und Version so pflegen, dass Advisories treffen
 
 Der CSAF-Import vergleicht drei Angaben aus dem Inventar mit jeder Sicherheitsmeldung: den **Vendor-Key** des Herstellers, den **Product-Key** der Software und die **Version**. Ein Advisory trifft eine Software, wenn Hersteller und Produkt übereinstimmen **und** die eingesetzte Version im gemeldeten Bereich liegt. Voraussetzung: Pflege-Quelle **Import**, Software und Hersteller **Aktiv**, mindestens eine zugeordnete Asset-Gruppe. Fehlt die Asset-Gruppe, trifft der Import die Software zwar, legt aber keine Schwachstelle an; die Software-Liste zeigt dann ein Warnsymbol hinter dem Namen und die Detailansicht den Hinweis **Keiner Asset-Gruppe zugeordnet, Import legt keine Schwachstellen an**.

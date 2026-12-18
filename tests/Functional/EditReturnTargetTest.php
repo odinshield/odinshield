@@ -18,7 +18,6 @@ use App\Entity\Vulnerability;
 use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilitySource;
 use App\Enum\VulnerabilityStatus;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
@@ -132,7 +131,6 @@ final class EditReturnTargetTest extends AbstractWebTestCase
 
     public function testNewVulnerabilityTheCreatorCannotSeeReturnsToList(): void
     {
-        $em = $this->em();
         $assetGroup = $this->createAssetGroup();
         $colleague = $this->user('colleague');
         $creator = $this->user('roleless');
@@ -149,7 +147,7 @@ final class EditReturnTargetTest extends AbstractWebTestCase
         ]));
 
         self::assertResponseStatusCodeSame(303);
-        self::assertNotNull($em->getRepository(Vulnerability::class)->findOneBy(['title' => 'Handed Over At Creation']));
+        self::assertNotNull($this->em()->getRepository(Vulnerability::class)->findOneBy(['title' => 'Handed Over At Creation']));
         self::assertSame('/vulnerability', parse_url((string) $this->client->getResponse()->headers->get('Location'), \PHP_URL_PATH), 'A detail page the creator may not view would be a 403.');
     }
 
@@ -283,13 +281,5 @@ final class EditReturnTargetTest extends AbstractWebTestCase
         $this->em()->flush();
 
         return $software;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

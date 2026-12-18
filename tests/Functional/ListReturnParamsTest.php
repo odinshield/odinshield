@@ -16,7 +16,6 @@ use App\Entity\User;
 use App\Entity\UserGroup;
 use App\Entity\Vendor;
 use App\Enum\MaintenanceSource;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -277,13 +276,5 @@ final class ListReturnParamsTest extends AbstractWebTestCase
         self::assertNotNull($fresh);
 
         return $fresh;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

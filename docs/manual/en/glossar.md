@@ -53,9 +53,9 @@ The machine-readable format for security advisories from authorities and vendors
 
 A number (1-480) that describes how urgent a remediation really is. It combines the severity of the gap with the importance of your infrastructure; if the gap is flagged *Actively exploited in the wild*, the value doubles.
 
-### End-of-life (EOL)
+### End of security updates
 
-The date when support for a software ends. OdinShield warns you in advance of this date.
+The last day you receive security updates for a software version: without a contract, the end of the vendor's regular support; with purchased extended support (e.g. Microsoft ESU, Red Hat ELS), its end. The end of sale is something else – a product can be long out of the catalogue and still receive updates. OdinShield warns you 90 days ahead on the dashboard. Older versions called the field "End of Life" (EOL).
 
 ### EPSS
 

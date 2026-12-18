@@ -21,7 +21,6 @@ use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilitySource;
 use App\Enum\VulnerabilityStatus;
 use App\Tests\Functional\AbstractWebTestCase;
-use Doctrine\ORM\EntityManagerInterface;
 
 final class RoleAccessTest extends AbstractWebTestCase
 {
@@ -381,14 +380,6 @@ final class RoleAccessTest extends AbstractWebTestCase
             'vuln' => $vuln,
             'vulnOwn' => $vulnOwn,
         ];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     /** @param list<string> $roles */

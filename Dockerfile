@@ -4,10 +4,17 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-ARG FRANKENPHP_VERSION=1.13.6-php8.5
+ARG FRANKENPHP_VERSION=1.14.2-php8.5
+# #198: base images are pinned by multi-arch index digest (form of dunglas/symfony-docker#974), so a
+# repointed tag cannot change what gets built. The tag only documents the version; the digest decides.
+# Version bump: change the tag, then `make digests-update`; `make release` refreshes all digests.
+# FRANKENPHP_DIGEST is mirrored in the Makefile and compose.override.yaml (VersionConsistencyTest).
+ARG FRANKENPHP_DIGEST=sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c
 # Node for Claude Code — only the frankenphp_claude stage copies from it (see the end of the file).
 ARG NODE_VERSION=24.22.1
-FROM dunglas/frankenphp:${FRANKENPHP_VERSION} AS frankenphp_upstream
+FROM dunglas/frankenphp:${FRANKENPHP_VERSION}@${FRANKENPHP_DIGEST} AS frankenphp_upstream
+# Composer as an exact version, not 2-bin: a digest refresh must never jump to a new Composer.
+FROM composer/composer:2.11.3-bin@sha256:2990de2e55e336422625cdac47b76dcf66a19e5b624d9c8b2f2c30a016242a58 AS composer_upstream
 FROM node:${NODE_VERSION}-trixie-slim AS node_runtime
 
 # ── base ──────────────────────────────────────────────────────────────────────
@@ -36,7 +43,6 @@ RUN <<-EOF
 		git \
 		tzdata
 	install-php-extensions \
-		@composer \
 		apcu \
 		intl \
 		opcache \
@@ -47,6 +53,10 @@ RUN <<-EOF
 	# #358: CSAF signature check (sqv ships with Debian 13's apt); dev, claude and the tests need it too.
 	sqv --version
 EOF
+
+# #198: Composer from the digest-pinned stage above instead of `install-php-extensions @composer`,
+# which always fetched the latest release. Same path as before.
+COPY --link --from=composer_upstream /composer /usr/local/bin/composer
 
 ENV COMPOSER_ALLOW_SUPERUSER=1
 ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
@@ -207,7 +217,7 @@ RUN <<-EOF
 EOF
 
 # ── prod ──────────────────────────────────────────────────────────────────────
-FROM debian:13-slim AS frankenphp_prod
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS frankenphp_prod
 ARG APP_VERSION
 
 LABEL org.opencontainers.image.title="OdinShield" \

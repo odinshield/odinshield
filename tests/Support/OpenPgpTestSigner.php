@@ -47,24 +47,26 @@ final class OpenPgpTestSigner
         $userId = 'OdinShield Test <test@example.test>';
         $hashedPrefix = "\x99".pack('n', \strlen($this->publicKeyBody)).$this->publicKeyBody
             ."\xB4".pack('N', \strlen($userId)).$userId;
-        // Key flags: certify + sign.
-        $signature = $this->signaturePacket(0x13, $hashedPrefix, [[27, "\x03"]]);
+        // Key flags: certify + sign. Bound at the key's creation, not "now": tests sign a document
+        // first and fetch the certificate later, and sqv rejects a signature older than the binding
+        // ("No binding signature at time …") whenever a second boundary falls in between (#377).
+        $signature = $this->signaturePacket(0x13, $hashedPrefix, [[27, "\x03"]], $this->created);
 
         return self::armor('PUBLIC KEY BLOCK', self::packet(6, $this->publicKeyBody).self::packet(13, $userId).$signature);
     }
 
     public function armoredSignature(string $data): string
     {
-        return self::armor('SIGNATURE', $this->signaturePacket(0x00, $data, []));
+        return self::armor('SIGNATURE', $this->signaturePacket(0x00, $data, [], time()));
     }
 
     /**
      * @param list<array{int, string}> $extraSubpackets
      */
-    private function signaturePacket(int $type, string $signedData, array $extraSubpackets): string
+    private function signaturePacket(int $type, string $signedData, array $extraSubpackets, int $createdAt): string
     {
         $fingerprint = (string) hex2bin($this->fingerprint());
-        $subpackets = [[2, pack('N', time())], [33, "\x04".$fingerprint], ...$extraSubpackets];
+        $subpackets = [[2, pack('N', $createdAt)], [33, "\x04".$fingerprint], ...$extraSubpackets];
         $hashed = '';
         foreach ($subpackets as [$subType, $subBody]) {
             $hashed .= pack('CC', \strlen($subBody) + 1, $subType).$subBody;

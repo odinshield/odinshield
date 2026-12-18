@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# #348: Symfony 8.2 deprecates leaving this unset (9.0 defaults to true). `false` keeps today's
+# behaviour: the scheduled CSAF import and exploitation enrichment run inside the scheduler worker
+# (`scheduler_csaf`, `scheduler_exploitation`) instead of being re-routed to a Messenger transport.
+framework:
+    scheduler:
+        use_messenger_routing: false

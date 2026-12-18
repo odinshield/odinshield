@@ -62,7 +62,7 @@ and each release is published here as one commit. That has one consequence for y
 - Commit subjects start with a prefix — `FIX`, `ADD` or `DOCS` — followed by the area, e.g.
   `FIX CSAF-Import: Versionsvergleich bei Suffixen`. The prefix decides the release notes.
 - The code follows the `@Symfony` coding standard and PHPStan level 8; new behaviour comes with
-  tests. The development setup and all checks are described in [CLAUDE.md](CLAUDE.md)
-  (section *Commands*); run `make verify` before you push.
+  tests. `make help` lists the development commands and checks; run `make verify` before
+  you push.
 - New source files carry the two-line SPDX header used throughout the project
   (`make reuse-lint` checks it).

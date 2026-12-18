@@ -27,14 +27,6 @@ abstract class AbstractWebTestCase extends WebTestCase
 
         $this->client = static::createClient();
 
-        // The rate-limiter cache pool is filesystem-backed and persists across test runs; fixed
-        // test identifiers (testadmin, sec001, …) would otherwise accumulate into spurious 429s on
-        // repeated runs within the hour. Wipe it before every test so each starts with a clean
-        // budget. Deliberate rate-limit tests clear-then-consume within their own method.
-        /** @var \Psr\Cache\CacheItemPoolInterface $rateLimiterCache */
-        $rateLimiterCache = $this->client->getContainer()->get('cache.rate_limiter');
-        $rateLimiterCache->clear();
-
         /** @var EntityManagerInterface $em */
         $em = $this->client->getContainer()->get('doctrine')->getManager();
 
@@ -43,6 +35,22 @@ abstract class AbstractWebTestCase extends WebTestCase
 
         $schemaTool->dropDatabase();
         $schemaTool->createSchema($metadata);
+    }
+
+    /**
+     * The entity manager of the container that served the last request — fetch it anew for every
+     * read after a request (#398). Since Symfony 8.2 the client resets the services between
+     * requests and the registry hands out a new manager: one held from before still works, but
+     * its getRepository() returns repositories bound to that new manager, so its clear() no longer
+     * empties what they read from, and a second read can return the entity as an earlier request
+     * left it. An assertion that something stayed unchanged then passes whatever happened.
+     */
+    protected function em(): EntityManagerInterface
+    {
+        /** @var EntityManagerInterface $em */
+        $em = $this->client->getContainer()->get('doctrine')->getManager();
+
+        return $em;
     }
 
     protected function loginAsAdmin(): User

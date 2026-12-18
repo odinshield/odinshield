@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Controller\ManualController;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -72,13 +71,5 @@ final class ManualHelpAnchorTest extends AbstractWebTestCase
         $map = (new \ReflectionClass(ManualController::class))->getConstant('ROUTE_MAP');
 
         return $map;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

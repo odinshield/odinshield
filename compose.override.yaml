@@ -16,7 +16,8 @@ services:
       context: .
       target: frankenphp_dev
       args:
-        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.13.6-php8.5}
+        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.14.2-php8.5}
+        FRANKENPHP_DIGEST: ${FRANKENPHP_DIGEST:-sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c}
     restart: unless-stopped
     user: "0:0"
     cap_add: [NET_ADMIN, NET_RAW]
@@ -61,7 +62,8 @@ services:
       context: .
       target: frankenphp_dev
       args:
-        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.13.6-php8.5}
+        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.14.2-php8.5}
+        FRANKENPHP_DIGEST: ${FRANKENPHP_DIGEST:-sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c}
     # Runs as the host user so files written into the repo are not root-owned (the claude
     # service shares the mount). Binding 80/443 works unprivileged: Docker sets
     # ip_unprivileged_port_start=0 and the frankenphp binary carries cap_net_bind_service.
@@ -107,7 +109,8 @@ services:
       context: .
       target: frankenphp_dev
       args:
-        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.13.6-php8.5}
+        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.14.2-php8.5}
+        FRANKENPHP_DIGEST: ${FRANKENPHP_DIGEST:-sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c}
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
     network_mode: service:netguard
     security_opt: [no-new-privileges:true]
@@ -146,7 +149,7 @@ services:
   # Claude Code next to the dev stack (docs/internal/CLAUDE-CONTAINER.md). Start with
   # `make claude`; the profile keeps `make start` from starting it. No Docker socket, no ports, no
   # credentials but its own login volume. Same egress firewall as netguard (dev-firewall, starts as
-  # root, hence NET_ADMIN/NET_RAW) plus git01:443, then runs as `claude` (DEV_UID) without
+  # root, hence NET_ADMIN/NET_RAW) plus the internal Git server, then runs as `claude` (DEV_UID) without
   # capabilities.
   claude:
     profiles: [claude]
@@ -155,7 +158,8 @@ services:
       context: .
       target: frankenphp_claude
       args:
-        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.13.6-php8.5}
+        FRANKENPHP_VERSION: ${FRANKENPHP_VERSION:-1.14.2-php8.5}
+        FRANKENPHP_DIGEST: ${FRANKENPHP_DIGEST:-sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c}
         NODE_VERSION: ${NODE_VERSION:-24.22.1}
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.308}
         BIOME_VERSION: ${BIOME_VERSION:-2.2.0}
@@ -193,7 +197,7 @@ services:
       # php's and worker's logs (dev.log) — debugging without docker compose exec.
       - dev_log:/app/var/log
       - claude_config:/home/claude/.claude
-      # The host's extra CAs (public certificates only) — git01 is signed by the internal root CA.
+      # The host's extra CAs (public certificates only) — for a Git server signed by an internal root CA.
       # The entrypoint adds them to the trust store before dropping root.
       - ${HOST_CA_DIR:-/usr/local/share/ca-certificates}:/usr/local/share/ca-certificates/host:ro
     env_file:
@@ -204,8 +208,10 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-dev}
       FIREWALL_RUN_AS: "${DEV_UID:-1000}:${DEV_GID:-1000}"
-      # Anonymous reads of the repo; issue writes only with the GITEA_ISSUE_TOKEN `make claude` passes.
-      FIREWALL_ALLOW: git.example.org:443
+      # The internal Git server (host:443), set by the Makefile from GITEA_HOST in .make.local (#404);
+      # empty = no exception. Anonymous reads of the repo; issue writes only with the
+      # GITEA_ISSUE_TOKEN `make claude` passes.
+      FIREWALL_ALLOW: ${CLAUDE_FIREWALL_ALLOW:-}
       # Local time for the status line's reset times and git dates (PHP keeps its own date.timezone).
       TZ: Europe/Berlin
       DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-18.7}&charset=${POSTGRES_CHARSET:-utf8}

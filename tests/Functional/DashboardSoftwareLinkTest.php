@@ -13,7 +13,6 @@ use App\Entity\Software;
 use App\Entity\User;
 use App\Entity\Vendor;
 use App\Enum\MaintenanceSource;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Issue #299: the software name in the EOS and review-overdue widgets links to the detail page
@@ -151,13 +150,5 @@ final class DashboardSoftwareLinkTest extends AbstractWebTestCase
     private function reviewFormSelector(Software $software): string
     {
         return sprintf('form[action="/software/%s/mark-reviewed"]', $software->getUuid());
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

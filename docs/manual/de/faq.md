@@ -15,7 +15,7 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
     </div>
     <div class="manual-feature-card">
         <h4>Inventar</h4>
-        <p>Fragen zu Software-Anlage, Reviews und EOL-Daten.</p>
+        <p>Fragen zu Software-Anlage, Reviews und Nachfolgerversionen.</p>
     </div>
     <div class="manual-feature-card">
         <h4>CSAF-Importe</h4>
@@ -83,6 +83,7 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
     <summary>Was passiert beim Anlegen einer Nachfolgerversion?</summary>
     <div>
         OdinShield fragt Sie pro Asset-Gruppe, ob diese auf der alten Version bleibt oder zur neuen migriert wird. So entsteht eine lückenlose Historie.
+        Die alte Version lassen Sie aktiv oder setzen sie inaktiv. Ihr <strong>Ende der Sicherheitsupdates</strong> bleibt dabei unverändert – der Versionswechsel bei Ihnen beendet die Updates des Herstellers nicht.
     </div>
 </details>
 

@@ -20,7 +20,6 @@ use App\Enum\PredecessorAction;
 use App\Exception\SoftwareSuccessorAlreadyExistsException;
 use App\Service\Software\SoftwareSuccessorService;
 use App\Tests\Functional\AbstractWebTestCase;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Exercises the AG-migration matrix and predecessor-state lifecycle of
@@ -102,7 +101,11 @@ final class SoftwareSuccessorServiceTest extends AbstractWebTestCase
         self::assertCount(0, $successor->getAssetGroups());
     }
 
-    public function testEolActionSetsActiveFalseAndEolDate(): void
+    /**
+     * #390: the end of security updates is the vendor's date; replacing a version in-house must
+     * not invent one. The removed "Mark EOL" action wrote today's date when none was set.
+     */
+    public function testInactiveActionLeavesEolDateUntouched(): void
     {
         $fx = $this->buildFixtures();
         self::assertNull($fx['software']->getEolDate());
@@ -115,12 +118,12 @@ final class SoftwareSuccessorServiceTest extends AbstractWebTestCase
                 $fx['agA']->getId() => SoftwareSuccessorService::AG_MIGRATE,
                 $fx['agB']->getId() => SoftwareSuccessorService::AG_MIGRATE,
             ],
-            PredecessorAction::Eol,
+            PredecessorAction::Inactive,
         );
 
         $this->em()->refresh($fx['software']);
         self::assertFalse($fx['software']->isActive());
-        self::assertNotNull($fx['software']->getEolDate());
+        self::assertNull($fx['software']->getEolDate());
         self::assertNotNull($fx['software']->getSupersededAt());
     }
 
@@ -235,13 +238,5 @@ final class SoftwareSuccessorServiceTest extends AbstractWebTestCase
     {
         // Private in the test container (CLAUDE.md "Testing"); instantiate manually.
         return new SoftwareSuccessorService($this->em());
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

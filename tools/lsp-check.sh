@@ -44,16 +44,18 @@ fi
 # On the host the bridge is written here and executed in the php container through the nested bind
 # mount in compose.override.yaml (the anonymous /app/var volume hides the rest of var/). In the
 # claude container (IN_CONTAINER) PHP is local and the project already lives at /app.
+# Since Symfony 8.2 the bridge's JSON answer (1.5 MB, the configuration section alone 0.7 MB) needs
+# about 190 MB while encoding — over the 128 MB default, which ends it with status 255 (#348).
 mkdir -p var/symfony-lsp
 if [ -n "${IN_CONTAINER:-}" ]; then
-    php_command='["php"]'
+    php_command='["php","-d","memory_limit=512M"]'
     # The image inherits XDG_CONFIG_HOME=/config from frankenphp (root-owned), where the CLI cannot
     # create its Language Tools cache as the claude user.
     mkdir -p var/symfony-cli
     XDG_CONFIG_HOME="$PWD/var/symfony-cli"
     export XDG_CONFIG_HOME
 else
-    php_command='["docker","compose","exec","-T","php","php"]'
+    php_command='["docker","compose","exec","-T","php","php","-d","memory_limit=512M"]'
 fi
 
 symfony lsp:check \

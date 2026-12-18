@@ -20,7 +20,8 @@
 #}
 
 {#
-  Renders an EOL date field with the Litepicker (datepicker) Stimulus controller.
+  Renders the end-of-security-updates date field (#390) with the Litepicker (datepicker)
+  Stimulus controller and the field's collapsible help.
 
   @param field  FormView  The eolDate form field view
   @param locale string    Current request locale (app.request.locale)
@@ -28,6 +29,7 @@
 {% macro eol_datepicker(field, locale) %}
     <label class="form-label" for="{{ field.vars.id }}">
         {{ field.vars.label|trans }}
+        {{ _self.help_toggle(field.vars.id, field.vars.help) }}
     </label>
     <div class="input-icon" data-controller="datepicker"
          data-datepicker-format-value="{{ 'software.field.eol_date_format'|trans }}"
@@ -52,6 +54,7 @@
             'placeholder': 'software.field.eol_date_placeholder',
         }}) }}
     </div>
+    {{ _self.help_text(field.vars.id, field.vars.help) }}
     {{ _self.field_errors(field) }}
 {% endmacro %}
 

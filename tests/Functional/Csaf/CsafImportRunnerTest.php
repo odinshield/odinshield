@@ -30,7 +30,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\Persistence\ManagerRegistry;
 use Monolog\Handler\TestHandler;
+use Monolog\Level;
 use Monolog\Logger;
+use Monolog\LogRecord;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -807,7 +809,12 @@ final class CsafImportRunnerTest extends KernelTestCase
 
         $stats = $this->makeRunner($client, logger: new Logger('test', [$log]), verifySignatures: true)->runForProvider($state, []);
 
-        self::assertSame($expectedFailures, $stats['signatureFailures']);
+        // #377: a rare failure of the valid case said only "1 is identical to 0" — show what sqv said.
+        $warnings = implode("\n", array_map(
+            static fn (LogRecord $record): string => $record->message.' '.json_encode($record->context),
+            array_filter($log->getRecords(), static fn (LogRecord $record): bool => $record->level->isHigherThan(Level::Info)),
+        ));
+        self::assertSame($expectedFailures, $stats['signatureFailures'], $warnings);
         self::assertSame($expectedFailures, $this->reload()->getSignatureFailures());
         self::assertSame(1, $stats['processed'], 'An invalid signature does not stop the import.');
         self::assertSame($expectedFailures > 0, $log->hasWarningThatContains('signature does not verify'));

@@ -83,6 +83,7 @@ class SoftwareType extends AbstractType
             ])
             ->add('eolDate', DateType::class, [
                 'label' => 'software.field.eol_date',
+                'help' => 'software.field.eol_date_help',
                 'required' => false,
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',

@@ -20,7 +20,6 @@ use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilitySource;
 use App\Enum\VulnerabilityStatus;
 use Symfony\Component\HttpKernel\Profiler\Profile;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Issue #64: the audit trail as evidence — readable object names, translated field names and
@@ -124,6 +123,37 @@ final class AuditTrailReadabilityTest extends AbstractWebTestCase
         self::assertStringNotContainsString(';Created;', $csv);
     }
 
+    /**
+     * #396: the diff columns are JSONB, which hands keys back sorted by length (`cveId` before
+     * `title`). Timeline and export must still follow the entity's field order.
+     */
+    public function testDiffFieldsFollowTheEntityFieldOrder(): void
+    {
+        $vulnerability = new Vulnerability();
+        $vulnerability->setTitle('Ordered Vulnerability');
+        $vulnerability->setCveId('CVE-2026-0396');
+        $vulnerability->setSeverity(VulnerabilitySeverity::High);
+        $vulnerability->setStatus(VulnerabilityStatus::Open);
+        $vulnerability->setSource(VulnerabilitySource::Manual);
+        $vulnerability->setDiscoveredAt(new \DateTimeImmutable('2026-01-01'));
+        $em = $this->em();
+        $em->persist($vulnerability);
+        $em->flush();
+
+        $this->loginAsAdmin();
+
+        $crawler = $this->client->request('GET', '/audit?entity_type=vulnerability&action=insert');
+
+        self::assertResponseIsSuccessful();
+        $fields = $crawler->filter('.timeline-diffs')->first()->filter('.timeline-diff-field')->each(
+            static fn ($node): string => rtrim(trim($node->text()), ':'),
+        );
+        self::assertLessThan(array_search('CVE ID', $fields, true), array_search('Title', $fields, true), implode(', ', $fields));
+
+        $csv = $this->fetchCsv('/audit?entity_type=vulnerability&action=insert');
+        self::assertLessThan(strpos($csv, ';Created;"CVE ID";'), strpos($csv, ';Created;Title;'));
+    }
+
     public function testCsvExportIsAdminOnly(): void
     {
         $this->client->request('GET', '/audit/export');
@@ -191,14 +221,6 @@ final class AuditTrailReadabilityTest extends AbstractWebTestCase
             $content = (string) $this->client->getResponse()->getContent();
             self::assertStringNotContainsString('audit.field.', $content, sprintf('Untranslated field key leaked into "%s".', $type));
         }
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     /**

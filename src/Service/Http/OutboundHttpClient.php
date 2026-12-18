@@ -21,8 +21,12 @@ use Symfony\Contracts\Service\ResetInterface;
  * Only https, and no response body above a fixed byte budget — counted while streaming, so an
  * oversized or never-ending answer is cut off before it is buffered into memory. Wired in
  * services.yaml *inside* NoPrivateNetworkHttpClient: that decorator follows redirects itself and
- * sends each hop through this client, so a redirect to plain http is refused before it goes out.
- * Every rejection is a TransportException, which the callers already catch as a fetch failure.
+ * sends each hop through this client, so every hop meets the same rules. Every rejection here is a
+ * TransportException, which the callers already catch as a fetch failure.
+ *
+ * A redirect from https to plain http never reaches this check: since Symfony 8.2 the HttpClient
+ * stops at such a redirect itself and hands back the 3xx, which the callers see as an
+ * HttpExceptionInterface — the same path as any other failed fetch (#348).
  */
 final class OutboundHttpClient implements HttpClientInterface, ResetInterface
 {

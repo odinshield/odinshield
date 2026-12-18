@@ -12,7 +12,6 @@ namespace App\Tests\Functional;
 use App\Entity\Software;
 use App\Entity\Vendor;
 use App\Enum\MaintenanceSource;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Server-rendered flash toasts split by urgency (#205), announced through permanent live
@@ -119,13 +118,5 @@ final class FlashToastTest extends AbstractWebTestCase
         $em->flush();
 
         return $software;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

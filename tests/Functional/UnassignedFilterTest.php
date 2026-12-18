@@ -18,7 +18,6 @@ use App\Entity\Vulnerability;
 use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilitySource;
 use App\Enum\VulnerabilityStatus;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Issue #66 — "what is nobody responsible for?" must be answerable.
@@ -269,13 +268,5 @@ final class UnassignedFilterTest extends AbstractWebTestCase
         $em->flush();
 
         return $vuln;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

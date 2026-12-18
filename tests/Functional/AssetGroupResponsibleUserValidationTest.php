@@ -13,7 +13,6 @@ use App\Entity\AssetGroup;
 use App\Entity\AssetType;
 use App\Entity\User;
 use App\Entity\UserGroup;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -167,14 +166,6 @@ final class AssetGroupResponsibleUserValidationTest extends AbstractWebTestCase
         $user->setRoles([User::ROLE_USER]);
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     private function validator(): ValidatorInterface

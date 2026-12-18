@@ -90,3 +90,7 @@ __pycache__/
 # Written by `make ci` in the claude container, read by make push/ship/build-release and the
 # pre-push hook on the host (Makefile CI_STAMP).
 /.ci-ok
+
+# ── local Makefile settings ──────────────────────────────────────────────────
+# Internal Git server and registry (#404); template .make.local.example.
+/.make.local

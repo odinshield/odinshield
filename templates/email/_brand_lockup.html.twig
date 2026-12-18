@@ -1,0 +1,15 @@
+{#
+    SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
+    SPDX-License-Identifier: AGPL-3.0-or-later
+-#}
+{#
+  #392: the sidebar's lockup (#349) for the HTML mails — the mark as an inline PNG (CID; Outlook
+  and Gmail render no SVG, external images are blocked and instances mostly internal), the name as
+  text, so the header still carries the brand when images are blocked.
+#}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+        <td class="brand-lockup-mark"><img src="{{ email.image('@images/odinshield-mail.png') }}" alt="" width="40" height="40"></td>
+        <td class="brand-lockup-name">Odin<span class="brand-lockup-accent">Shield</span></td>
+    </tr>
+</table>

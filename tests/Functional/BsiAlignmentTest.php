@@ -56,9 +56,9 @@ class BsiAlignmentTest extends AbstractWebTestCase
         $em->persist($vuln);
         $em->flush();
 
-        $em->clear();
+        $this->em()->clear();
 
-        $reloaded = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $reloaded = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($reloaded);
         // 4 × 4 × 3 × 4 = 192 (effective-risk band: Critical).
         $this->assertSame(192, $reloaded->getEffectiveRisk());
@@ -89,9 +89,9 @@ class BsiAlignmentTest extends AbstractWebTestCase
         $vuln->addAssetGroup($assetGroup);
         $em->persist($vuln);
         $em->flush();
-        $em->clear();
+        $this->em()->clear();
 
-        $reloaded = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $reloaded = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($reloaded);
         // #125: 4 × 2 × 2 × 2 = 32 (Medium), doubled to 64 (High).
         $this->assertSame(64, $reloaded->getEffectiveRisk());
@@ -122,17 +122,17 @@ class BsiAlignmentTest extends AbstractWebTestCase
         // Cross-entity cascade: only the vulnerability changes, the occurrence row must follow.
         $vuln->setIsActivelyExploited(true);
         $em->flush();
-        $em->clear();
+        $this->em()->clear();
 
-        $reloaded = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $reloaded = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($reloaded);
         $this->assertSame(64, $reloaded->getEffectiveRisk());
 
         $reloaded->setIsActivelyExploited(false);
         $em->flush();
-        $em->clear();
+        $this->em()->clear();
 
-        $unflagged = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $unflagged = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($unflagged);
         $this->assertSame(32, $unflagged->getEffectiveRisk());
     }
@@ -173,9 +173,9 @@ class BsiAlignmentTest extends AbstractWebTestCase
         // Flip criticality to Critical and verify listener recomputed.
         $assetGroup->setCriticality(AssetCriticality::Critical);     // weight 4
         $em->flush();
-        $em->clear();
+        $this->em()->clear();
 
-        $reloaded = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $reloaded = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($reloaded);
         // 3 × 4 × 1 × 1 = 12.
         $this->assertSame(12, $reloaded->getEffectiveRisk());
@@ -276,8 +276,8 @@ class BsiAlignmentTest extends AbstractWebTestCase
         $this->client->request('POST', '/software/'.$software->getUuid().'/mark-reviewed', ['_token' => $token]);
         $this->assertResponseStatusCodeSame(302);
 
-        $em->clear();
-        $reloaded = $em->getRepository(Software::class)->findOneBy(['uuid' => $software->getUuid()]);
+        $this->em()->clear();
+        $reloaded = $this->em()->getRepository(Software::class)->findOneBy(['uuid' => $software->getUuid()]);
         $this->assertNotNull($reloaded);
         $this->assertNotNull($reloaded->getLastReviewedAt());
     }

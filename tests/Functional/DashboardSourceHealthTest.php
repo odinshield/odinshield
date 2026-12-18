@@ -12,7 +12,6 @@ namespace App\Tests\Functional;
 use App\Entity\CsafProviderState;
 use App\Entity\User;
 use App\Enum\CsafProviderStatus;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Issue #63: the ISB learns *that* his advisory sources are down, without gaining access to the
@@ -191,14 +190,6 @@ final class DashboardSourceHealthTest extends AbstractWebTestCase
 
         $this->em()->persist($state);
         $this->em()->flush();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     private function loginAsIsb(): User

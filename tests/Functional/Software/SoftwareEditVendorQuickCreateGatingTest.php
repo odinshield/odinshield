@@ -13,7 +13,6 @@ use App\Entity\Software;
 use App\Entity\User;
 use App\Entity\Vendor;
 use App\Tests\Functional\AbstractWebTestCase;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 /**
@@ -213,14 +212,6 @@ final class SoftwareEditVendorQuickCreateGatingTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $html = (string) $this->client->getResponse()->getContent();
         $this->assertStringContainsString('id="modal-vendor-quick-create"', $html);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     private function createResponsibleUserWithoutBypassRole(): User

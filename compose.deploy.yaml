@@ -8,7 +8,8 @@
 # Prerequisites:
 #   - A running Traefik instance attached to an external Docker network (default: "traefik").
 #   - Traefik entrypoints named "web" (port 80) and "websecure" (port 443).
-#   - A locally built image (see .env.deploy.example)
+#   - The OdinShield image, built from the release tag (see README.md, "Build the image"):
+#       docker build --target=frankenphp_prod --build-arg APP_VERSION=2.1.0 -t localhost/odinshield:2.1.0 .
 #
 # Usage:
 #   1. cp .env.deploy.example .env
@@ -24,16 +25,18 @@
 # Traefik NOT terminating TLS (a reverse proxy in front of it):
 #   docker compose -f compose.deploy.yaml -f compose.frontproxy.yaml up -d
 #
-# Upgrade to a new image version:
-#   ODINSHIELD_IMAGE_TAG=2.1.0 docker compose -f compose.deploy.yaml pull && \
+# Upgrade to a new image version: build the new tag, set ODINSHIELD_IMAGE_TAG in .env, then
 #   docker compose -f compose.deploy.yaml up -d
 #
-# NOTE: image tags carry NO leading "v" — the git tag is v2.1.0, the image is 2.1.0
-# (Makefile tags from the VERSION file verbatim). Using "v2.1.0" here fails the pull.
+# ODINSHIELD_IMAGE names the image without its tag. The default `localhost/odinshield` matches
+# the build command above; the `localhost/` prefix keeps `docker compose pull` from ever fetching
+# an unrelated image of the same name from Docker Hub. Set it when the image lives in a registry.
+#
+# NOTE: image tags carry NO leading "v" — the git tag is v2.1.0, the image is 2.1.0.
 
 services:
   php:
-    image: odinshield:${ODINSHIELD_IMAGE_TAG:?ODINSHIELD_IMAGE_TAG is required (use a specific tag, never latest)}
+    image: ${ODINSHIELD_IMAGE:-localhost/odinshield}:${ODINSHIELD_IMAGE_TAG:?ODINSHIELD_IMAGE_TAG is required (use a specific tag, never latest)}
     restart: unless-stopped
     healthcheck:
       # Caddy Prometheus metrics endpoint — returns 200 when FrankenPHP is fully running.
@@ -79,22 +82,22 @@ services:
       # parameter defaults in config/packages/csaf.yaml.
       CSAF_ADMIN_EMAIL: ${CSAF_ADMIN_EMAIL:-}
       CSAF_SCHEDULE_CRON: ${CSAF_SCHEDULE_CRON:-}
-      # Issue #63: how often to re-notify about a paused provider. Empty = the 7-day default.
+      # How often to re-notify about a paused provider. Empty = the 7-day default.
       CSAF_PAUSE_REMINDER_DAYS: ${CSAF_PAUSE_REMINDER_DAYS:-}
-      # Exploitation enricher (FIRST EPSS / CISA KEV, #134) — all optional; empty falls back
+      # Exploitation enricher (FIRST EPSS / CISA KEV) — all optional; empty falls back
       # to the Symfony parameter defaults in config/packages/exploitation.yaml.
       EXPLOITATION_ADMIN_EMAIL: ${EXPLOITATION_ADMIN_EMAIL:-}
       EXPLOITATION_SCHEDULE_CRON: ${EXPLOITATION_SCHEDULE_CRON:-}
       EXPLOITATION_PAUSE_REMINDER_DAYS: ${EXPLOITATION_PAUSE_REMINDER_DAYS:-}
       EXPLOITATION_KEV_URL: ${EXPLOITATION_KEV_URL:-}
-      # #223: daily check for a newer release (dashboard hint for ISB/admin). Empty = on, with the
+      # Daily check for a newer release (mail to admins, dashboard hint). Empty = on, with the
       # public version.json; UPDATE_CHECK_ENABLED=0 for installations without internet access.
       UPDATE_CHECK_ENABLED: ${UPDATE_CHECK_ENABLED:-}
       UPDATE_CHECK_URL: ${UPDATE_CHECK_URL:-}
-      # #190: CIDR exceptions to the outbound private-network block, comma-separated without
+      # CIDR exceptions to the outbound private-network block, comma-separated without
       # spaces — e.g. an HTTP proxy on a private address. Empty = block every private target.
       OUTBOUND_ALLOWED_SUBNETS: ${OUTBOUND_ALLOWED_SUBNETS:-}
-      # #343: public demo only — the shared account whose own settings are read-only.
+      # Public demo only — the shared account whose own settings are read-only.
       # Empty = nobody is locked. HTTP-only, so the worker does not need it.
       DEMO_LOCKED_USERNAME: ${DEMO_LOCKED_USERNAME:-}
       # Worker count: omitted → FrankenPHP auto-detects based on CPU count.
@@ -103,9 +106,9 @@ services:
       # Trust the directly-connecting IP (Traefik) so that X-Forwarded-For/Proto/Port
       # headers are used for real client IP and HTTPS detection in Symfony.
       #
-      # #199: BEHIND A FRONT PROXY this default is wrong. Symfony takes the right-most
+      # BEHIND A FRONT PROXY this default is wrong. Symfony takes the right-most
       # X-Forwarded-For entry it does not trust as the client — that is the front proxy, so
-      # every user shares its IP (measured on Demo): 5 wrong passwords for `admin` lock
+      # every user shares its IP: 5 wrong passwords for `admin` lock
       # `admin` out for everyone, 25 lock out every login, and the audit IP is worthless.
       # List the Traefik network and the front proxy instead, e.g.
       #
@@ -116,7 +119,7 @@ services:
       # worker starts — if Traefik later comes back with a new container IP, it is no longer
       # trusted until the workers recycle.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-REMOTE_ADDR}
-      # SEC-003: Defence-in-depth Host header validation. Symfony will 400 any
+      # Defence-in-depth Host header validation. Symfony will 400 any
       # request whose host does not match this regex — protection against Host
       # header poisoning if Traefik routing is ever loosened.
       #
@@ -198,7 +201,7 @@ services:
         condition: service_healthy
 
   worker:
-    image: odinshield:${ODINSHIELD_IMAGE_TAG:?ODINSHIELD_IMAGE_TAG is required (use a specific tag, never latest)}
+    image: ${ODINSHIELD_IMAGE:-localhost/odinshield}:${ODINSHIELD_IMAGE_TAG:?ODINSHIELD_IMAGE_TAG is required (use a specific tag, never latest)}
     restart: unless-stopped
     healthcheck:
       disable: true
@@ -239,17 +242,17 @@ services:
       # be available here too. Empty falls back to the Symfony parameter default.
       CSAF_ADMIN_EMAIL: ${CSAF_ADMIN_EMAIL:-}
       CSAF_SCHEDULE_CRON: ${CSAF_SCHEDULE_CRON:-}
-      # Issue #63: how often to re-notify about a paused provider. Empty = the 7-day default.
+      # How often to re-notify about a paused provider. Empty = the 7-day default.
       CSAF_PAUSE_REMINDER_DAYS: ${CSAF_PAUSE_REMINDER_DAYS:-}
       # Exploitation enricher — same reasoning as CSAF above.
       EXPLOITATION_ADMIN_EMAIL: ${EXPLOITATION_ADMIN_EMAIL:-}
       EXPLOITATION_SCHEDULE_CRON: ${EXPLOITATION_SCHEDULE_CRON:-}
       EXPLOITATION_PAUSE_REMINDER_DAYS: ${EXPLOITATION_PAUSE_REMINDER_DAYS:-}
       EXPLOITATION_KEV_URL: ${EXPLOITATION_KEV_URL:-}
-      # #223: the worker runs the daily update check; same values as for php above.
+      # The worker runs the daily update check; same values as for php above.
       UPDATE_CHECK_ENABLED: ${UPDATE_CHECK_ENABLED:-}
       UPDATE_CHECK_URL: ${UPDATE_CHECK_URL:-}
-      # #190: CIDR exceptions to the outbound private-network block, comma-separated without
+      # CIDR exceptions to the outbound private-network block, comma-separated without
       # spaces — e.g. an HTTP proxy on a private address. Empty = block every private target.
       OUTBOUND_ALLOWED_SUBNETS: ${OUTBOUND_ALLOWED_SUBNETS:-}
       # php container already ran migrations on startup.
@@ -308,7 +311,7 @@ networks:
   # External network shared with the Traefik container — must exist before `docker compose up`.
   # Create once on the host: docker network create traefik
   #
-  # #107: on a host whose uplink runs below the Ethernet default of 1500 — Hetzner Cloud uses
+  # On a host whose uplink runs below the Ethernet default of 1500 — Hetzner Cloud uses
   # 1450 — create it with a matching MTU instead, or outbound requests from php/worker will hang
   # on large responses while small ones pass:
   #
@@ -318,8 +321,7 @@ networks:
   # declared `external: true` (measured 2026-09-11 — the network keeps 1500). The MTU comes from
   # the `docker network create` and can only be changed by removing and recreating the network.
   # Host-wide, `/etc/docker/daemon.json` → `default-network-opts.bridge` is the better place, and
-  # it likewise applies only to networks created after the change. See
-  # `.claude/rules/deployment-ops.md`, "Path MTU in clouds".
+  # it likewise applies only to networks created after the change.
   traefik:
     external: true
     name: ${TRAEFIK_NETWORK:-traefik}

@@ -59,8 +59,8 @@ final class OptimisticLockingTest extends AbstractWebTestCase
         $this->client->submit($form);
         $this->assertResponseRedirects();
 
-        $em->clear();
-        $reloaded = $em->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
+        $this->em()->clear();
+        $reloaded = $this->em()->getRepository(Vulnerability::class)->findOneBy(['uuid' => $vuln->getUuid()]);
         $this->assertNotNull($reloaded);
         // Re-submit went through unchanged → DB still holds the OTHER user's title.
         $this->assertSame('Title From Other User', $reloaded->getTitle());
@@ -111,7 +111,7 @@ final class OptimisticLockingTest extends AbstractWebTestCase
         $vuln = $this->seedVulnerability($em, $assetGroup);
         // Trigger occurrence creation by adding the asset group again (already present from seed)
         // — instead, fetch the occurrence Doctrine auto-created at flush time.
-        $occurrence = $em->getRepository(VulnerabilityOccurrence::class)
+        $occurrence = $this->em()->getRepository(VulnerabilityOccurrence::class)
             ->findOneBy(['vulnerability' => $vuln, 'assetGroup' => $assetGroup]);
         $this->assertNotNull($occurrence, 'Asset group attachment should auto-create a VulnerabilityOccurrence.');
 

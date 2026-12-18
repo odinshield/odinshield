@@ -23,7 +23,7 @@
 #   - TRAEFIK_MIDDLEWARES must be set (e.g. a CrowdSec bouncer). Compose fails fast
 #     if it is missing — an empty middleware chain is not a meaningful state in this
 #     mode, where the app is exposed through a proxy chain rather than by Traefik.
-#   - TRUSTED_PROXIES must list the Traefik network AND the front proxy (#199), or
+#   - TRUSTED_PROXIES must list the Traefik network AND the front proxy, or
 #     Symfony sees the front proxy's IP for every user — login throttling then locks
 #     out everyone at once and the audit trail records one IP. Read the two values:
 #         docker network inspect "${TRAEFIK_NETWORK:-traefik}" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'

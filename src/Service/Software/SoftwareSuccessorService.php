@@ -110,15 +110,6 @@ final class SoftwareSuccessorService
         match ($action) {
             PredecessorAction::Active => null,
             PredecessorAction::Inactive => $predecessor->setActive(false),
-            PredecessorAction::Eol => $this->applyEol($predecessor, $now),
         };
-    }
-
-    private function applyEol(Software $predecessor, \DateTimeImmutable $now): void
-    {
-        $predecessor->setActive(false);
-        if (null === $predecessor->getEolDate()) {
-            $predecessor->setEolDate($now);
-        }
     }
 }

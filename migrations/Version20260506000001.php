@@ -14,17 +14,17 @@ final class Version20260506000001 extends AbstractMigration
         return 'Rename ROLE_ASSET_OWNER to ROLE_HARDWARE_OWNER in user.roles JSON column.';
     }
 
-    public function preUp(Schema $schema): void
-    {
-        // On a fresh install the user table does not exist yet — skip; consolidated migration creates it.
-        $tableExists = (bool) $this->connection->fetchOne(
-            "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'user'"
-        );
-        $this->skipIf(!$tableExists, 'user table absent — consolidated migration will create it.');
-    }
-
     public function up(Schema $schema): void
     {
+        // On a fresh install the user table does not exist yet — the consolidated migration creates
+        // it. Run without SQL instead of skipIf(): Doctrine records a migration without SQL as
+        // executed, a skipped one never (#372).
+        if (!$this->userTableExists()) {
+            $this->write('user table absent — consolidated migration will create it.');
+
+            return;
+        }
+
         // Idempotent UPDATE — safe to re-run; WHERE clause ensures no-op if already renamed.
         $this->addSql(<<<'SQL'
             UPDATE "user"
@@ -43,6 +43,11 @@ final class Version20260506000001 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
+        // Rolling back past the baseline has already dropped the table.
+        if (!$this->userTableExists()) {
+            return;
+        }
+
         $this->addSql(<<<'SQL'
             UPDATE "user"
             SET roles = (
@@ -56,5 +61,12 @@ final class Version20260506000001 extends AbstractMigration
             )
             WHERE roles::text LIKE '%ROLE_HARDWARE_OWNER%'
         SQL);
+    }
+
+    private function userTableExists(): bool
+    {
+        return (bool) $this->connection->fetchOne(
+            "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'user'"
+        );
     }
 }

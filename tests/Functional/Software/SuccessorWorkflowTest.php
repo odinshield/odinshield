@@ -23,7 +23,6 @@ use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilitySource;
 use App\Enum\VulnerabilityStatus;
 use App\Tests\Functional\AbstractWebTestCase;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * End-to-end tests for the successor workflow at the HTTP layer.
@@ -320,14 +319,6 @@ final class SuccessorWorkflowTest extends AbstractWebTestCase
 
         // Fallback: assume the version field is mapped without prefix.
         return '';
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 
     private function translated(string $key, string $domain = 'messages'): string

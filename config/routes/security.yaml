@@ -2,6 +2,6 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-_security_logout:
-    resource: security.route_loader.logout
+_security:
+    resource: security.route_loader
     type: service

@@ -13,7 +13,6 @@ use App\Entity\Software;
 use App\Entity\Vendor;
 use App\Enum\MaintenanceSource;
 use App\Tests\Functional\AbstractWebTestCase;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * #319 (§4.4 of the ledger plan): the CSAF import matches Import-maintained software without an
@@ -75,13 +74,5 @@ final class ImportWithoutAssetGroupMarkerTest extends AbstractWebTestCase
         $this->em()->flush();
 
         return $software;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

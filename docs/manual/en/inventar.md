@@ -68,6 +68,16 @@ OdinShield helps you keep your inventory up to date. A software's **maintenance 
 * **Record a review:** Once you have checked a manually maintained software against the vendor's advisories, click **Mark reviewed** – in the row menu of the software list or directly in the dashboard widget "Review overdue". This sets "Last reviewed" to today. The button is shown to ISOs, Software Owners and the software's responsible person.
 * **Automation:** Set the maintenance source to **Import** — the CSAF import then checks the software against every advisory. Every successful import run counts as a review, and such software never appears as overdue.
 
+## Enter the end of security updates
+
+The field **End of security updates** records the last day you receive security updates for this version. Once that day is less than 90 days away, active software appears in the dashboard widget "Security updates ending soon"; once it has passed, the list marks it **Updates ended**.
+
+* **Without a contract:** Enter the end of the vendor's regular support – the day up to which the vendor publishes security updates for this version.
+* **With extended support:** If you bought paid extended support (e.g. Microsoft ESU, Red Hat ELS), enter its end. Without a contract this date does not apply – otherwise the software looks protected for longer than it is.
+* **Not the end of sale:** Vendors often name several dates. End of sale, last order or end of repair say nothing about security updates.
+
+> **Check existing data once.** Earlier versions offered the option "Mark EOL" when creating a successor version. It wrote the day of the version change into this field – a date unrelated to the vendor's updates. Your administration lists the affected software with `odinshield:software:eol-check`; then correct or clear the date in the software form.
+
 ## Maintain keys and versions so advisories match
 
 The CSAF import compares three inventory values with every security advisory: the vendor's **Vendor Key**, the software's **Product Key** and the **Version**. An advisory hits a software when vendor and product are equal **and** the deployed version lies inside the reported range. Prerequisites: maintenance source **Import**, software and vendor **Active**, at least one assigned asset group. Without an asset group the import still hits the software but creates no vulnerability; the software list then shows a warning icon after the name and the detail view the note **No asset group assigned, the import creates no vulnerabilities**.

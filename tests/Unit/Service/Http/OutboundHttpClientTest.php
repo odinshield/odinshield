@@ -11,6 +11,7 @@ namespace App\Tests\Unit\Service\Http;
 
 use App\Service\Http\OutboundHttpClient;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\Exception\RedirectionException;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
@@ -102,11 +103,13 @@ final class OutboundHttpClientTest extends TestCase
             ? new MockResponse('', ['http_code' => 302, 'redirect_url' => 'http://93.184.215.14/next', 'response_headers' => ['location' => 'http://93.184.215.14/next']])
             : new MockResponse('reached')), 1000));
 
+        // Since Symfony 8.2 the client stops at an https → http redirect itself (#348): the 3xx
+        // comes back as an HTTP error, before the scheme check in OutboundHttpClient is reached.
         try {
             $client->request('GET', 'https://93.184.215.14/start')->getContent();
             self::fail('A redirect to plain http must be refused.');
-        } catch (TransportException $e) {
-            self::assertStringContainsString('Only https', $e->getMessage());
+        } catch (RedirectionException $e) {
+            self::assertSame(302, $e->getResponse()->getStatusCode());
         }
         self::assertSame(['https://93.184.215.14/start'], $this->requested);
     }

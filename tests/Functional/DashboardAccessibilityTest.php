@@ -14,7 +14,6 @@ use App\Entity\Software;
 use App\Entity\Vendor;
 use App\Enum\CsafProviderStatus;
 use App\Enum\MaintenanceSource;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Dashboard accessibility (#207, UX-39 and UX-46).
@@ -107,13 +106,5 @@ final class DashboardAccessibilityTest extends AbstractWebTestCase
         $em->flush();
 
         return $software;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

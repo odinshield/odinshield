@@ -12,6 +12,9 @@ framework:
         # (script-src 'self') blocks anyway, and every supported browser has native
         # import maps. Disabling it keeps third-party hosts out of the rendered HTML.
         importmap_polyfill: false
+        # Two-week rule (CLAUDE.md): `importmap:update` skips releases younger than 14 days and
+        # `importmap:outdated` lists them as "Withheld".
+        minimum_release_age: 1209600
 
 when@prod:
     framework:

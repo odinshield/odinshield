@@ -46,7 +46,7 @@ single record (BSI-style bundling).
    │ src/Command/  │   │   • raiseMemoryLimitIfNeeded()          │
    └───────────────┘   │   • ensureBsiBootstrap()                │
                        │   • aggregatorExpander->expand()        │
-                       │   • findActiveNotPaused() ────────┐     │
+                       │   • findRunnable() ───────────────┐     │
                        │   • for each provider:            │     │
                        │       runForProvider()            │     │
                        └─────────┬─────────────────────────┼─────┘
@@ -64,7 +64,7 @@ single record (BSI-style bundling).
    │ • Aggregator     │ │                  │   ┌────────────────────────┐
    │   Expander.php   │ │                  │   │  csaf_provider_state   │
    │ • RolieFeed      │ │                  │   │       (Postgres)       │
-   │   Reader.php     │ │                  │   │  • last_fetched_at     │
+   │   Reader.php     │ │                  │   │  • status              │
    └────────┬─────────┘ └────────┬─────────┘   │  • consecutive_failures│
             │                    │             └────────────────────────┘
             ▼                    ▼
@@ -132,15 +132,18 @@ $this->ensureBsiBootstrap();            // seeds bsi_wid when the table is empty
 $this->aggregatorExpander->expand(…);   // expands BSI aggregator into new provider rows
 ```
 
-It then loads two lists *once* per run:
+It then works from two lists:
 
 | Source | Data |
 |--------|------|
-| `CsafProviderStateRepository::findActiveNotPaused()` | Providers with `active=true AND paused=false` |
-| `SoftwareRepository::findAllImportMatchable()` | Active, Import-maintained software of active vendors — the Import gate |
+| `CsafProviderStateRepository::findRunnable()` | Providers with status `Enabled` — once per run |
+| `SoftwareRepository::findAllImportMatchable()` | Active, Import-maintained software of active vendors — the Import gate, reloaded per provider |
 
-The software list is passed to every per-provider sub-run; no N+1. After the
-per-provider loop finishes, the same list drives the
+The software list is loaded once per provider on the current EntityManager (a failed
+flush resets the manager, so the remaining providers never iterate detached entities)
+and passed to that provider's sub-run in one piece; no N+1. After the per-provider
+loop, the runner reminds about auto-paused providers (#63), and a fresh copy of the
+list drives the
 [Software review-timestamp bump](#step-7--software-review-timestamp-bump).
 
 ### Step 3 — Per-provider iteration
@@ -162,20 +165,30 @@ per-provider loop finishes, the same list drives the
      pending = no record | newer feed stamp | failed below the attempt limit
      oldest first, cut at max_documents_per_provider_run (the rest stays pending)
 
-5. for each pending document:
+5. something pending → load the provider's OpenPGP keys once (#358, see Integrity checks)
+
+6. for each pending document:
      processOneDocument():
        a) httpClient->request('GET', $documentUrl)
-       b) CsafDocumentParser.parse($json) → CsafAdvisory DTO
-       c) rebuild check against the ledger record (#98)
-       d) VulnerabilityUpserter.upsertAdvisory($advisory, $allSoftware)
-     → ledger record: processed | rebuild | skipped | failed (attempts++)
+       b) hash check (<url>.sha512, else .sha256) and signature check (<url>.asc)
+          → a mismatch is a warning and a count, the document is processed anyway
+       c) CsafDocumentParser.parse($json) → CsafAdvisory DTO
+       d) same tracking.version as the ledger record (#355) or a pure rebuild (#98)
+          → outcome rebuild, no upsert
+       e) VulnerabilityUpserter.upsertAdvisory($advisory, $allSoftware)
+     → ledger record: the upserter's outcome | rebuild | skipped | failed (attempts++)
 
-6. On success:   state.lastFetchedAt = run start (display only), consecutive_failures = 0,
-                 recentFeedEntries / pendingDocuments for /import-status
+7. self-check (#354): read the records back; a document still pending is a loop
+   → unsettled_documents + WARNING "CSAF ledger does not settle"
+
+8. On success:   state.lastFetchedAt = run start (display only), consecutive_failures = 0,
+                 recentFeedEntries / pendingDocuments / hashMismatches / signatureFailures
+                 for /import-status
    On failure:   state.consecutive_failures++
-                 ≥ failure_threshold → paused = true + AdminFailureNotifier mail
+                 ≥ failure_threshold → status AutoPaused + AdminFailureNotifier mail,
+                 reminder every pause_reminder_days while paused (#63)
 
-7. end of runAll(): prune ledger records with a feed stamp before the horizon
+9. end of runAll(): prune ledger records with a feed stamp before the horizon
 ```
 
 **Document ledger (#319).** `csaf_document_record` holds one row per provider and
@@ -281,8 +294,9 @@ The decision centre. One CSAF document yields exactly one Vulnerability row.
 ```text
 1. SEVERITY THRESHOLD
    computeWorstSeverity($advisory)
-       = max(CVSS across vulnerabilities[]) || aggregate_severity.text || Informational
-   if < app.csaf.min_severity → return skipped=1
+       = max(CVSS across vulnerabilities[]) || aggregate_severity.text || null (unrated)
+   if rated and < app.csaf.min_severity → return skipped=1
+   unrated → not filtered, imported as Informational (#356)
 
 2. PRODUCT UNION + MATCH
    collect knownAffected + fixed across all vulnerabilities[]
@@ -296,8 +310,7 @@ The decision centre. One CSAF document yields exactly one Vulnerability row.
 4. EXISTING RECORD?
    findOneByCsafDocument(provider, docId)
        SELECT * FROM vulnerability
-         WHERE source = 'csaf'
-           AND csaf_sources::jsonb @> '[{"provider":X,"docId":Y}]'
+         WHERE csaf_sources::jsonb @> '[{"provider":X,"docId":Y}]'
 
 5. FIX STATEMENTS
    describeAvailableFixes(): "<sw>: fixed from <range upper bound>" per hit with an
@@ -352,9 +365,10 @@ default 50) inside the per-provider loop; a final flush completes the provider.
 
 After every provider has been processed, `runAll()` issues a single bulk
 `UPDATE software SET last_reviewed_at = NOW() WHERE id IN (…)` covering every
-**`MaintenanceSource::Import`**, CPE-bearing software that was passed to the
-upserter. The reasoning: running the importer is the review event for Import
-software — each CPE was cross-checked against every advisory feed we could
+**`MaintenanceSource::Import`** software the Import gate returns — only when at
+least one provider succeeded, so a run that read nothing never satisfies the review
+clock. The reasoning: running the importer is the review event for Import
+software — its keys were cross-checked against every advisory feed we could
 fetch, so the BSI-CS 093 §5.2 review timestamp can advance even when no advisory
 matched. `Manual`/`None` software is excluded: it is reviewed by humans.
 
@@ -385,39 +399,43 @@ Severity is determined per advisory, not per CVE — the worst signal wins:
 ```text
 computeWorstSeverity(CsafAdvisory):
   1. max(VulnerabilitySeverity::fromCvssScore(v.cvssScore)) over vulnerabilities[]
+     (per vulnerability: CVSS v3.1, else v3.0, else v2 as a fallback only)
   2. else map aggregate_severity.text via mapAggregateLabel()
-  3. else VulnerabilitySeverity::Informational
+  3. else null — the advisory is unrated
 ```
 
-`mapAggregateLabel()` handles both English and German vocabulary BSI uses:
+`mapAggregateLabel()` handles both English and German vocabulary:
 
 | Label (any case) | Maps to |
 |------------------|---------|
 | `critical`, `kritisch`, `sehr hoch` | `Critical` |
-| `high`, `hoch` | `High` |
+| `high`, `hoch`, `important`, `wichtig` | `High` |
 | `medium`, `mittel`, `moderate` | `Medium` |
 | `low`, `niedrig` | `Low` |
 | `informational`, `info`, `none`, `keine` | `Informational` |
 
-Unrecognised labels return `null`, falling through to `Informational`.
+Unrecognised labels return `null`, so the advisory counts as unrated.
 
 The threshold for importing is `app.csaf.min_severity` (default `medium`). The
-filter runs **before** CPE matching to avoid wasted work.
+filter runs **before** matching to avoid wasted work. An unrated advisory is not
+filtered (#356, fail-open like an unreadable version range): it is imported as
+`Informational` and its source description says that no rating was found.
 
 ## Dedup mechanism
 
 CSAF vulnerabilities are dedup'd on `(provider, documentId)`, not on CVE-ID. The
 lookup uses a Postgres `jsonb @>` contains query:
 
-```php
+```sql
 SELECT v.id FROM vulnerability v
-WHERE v.source = 'csaf'
-  AND v.csaf_sources::jsonb @> :needle::jsonb
+WHERE v.csaf_sources::jsonb @> :needle::jsonb
 LIMIT 1
 ```
 
 where `:needle` is `[{"provider":"bsi_wid","docId":"WID-SEC-W-2026-1475"}]`. The
-match ignores `version` and `syncedAt` so it stays stable across re-runs.
+match ignores `version` and `syncedAt` so it stays stable across re-runs. It is keyed
+on the evidence column alone (#59): the `source` label is editable in the UI and must
+not decide whether a row is found.
 
 Three outcomes per re-import:
 
@@ -456,6 +474,52 @@ version without numeric start matches everything with reason `inventory-unparsea
 Containment (`fortinet` ⊂ `fortinet_net`) is **never** a match — it is logged as a near-miss
 with both spellings so an operator can add an alias.
 
+Relationships (#352): `installed_on` and `installed_with` resolve to the component's identity
+and range, with the platform kept alongside; the matcher tries both, because inventories name
+a device by itself with its firmware as version as often as by the firmware. Red Hat's
+`default_component_of` stays unresolved (D9).
+
+## Integrity checks (#358)
+
+Every downloaded document is checked twice, on by default in `config/packages/csaf.yaml`:
+
+| Check | Switch | How |
+|-------|--------|-----|
+| Hash (CSAF 2.0 requirement 18) | `app.csaf.verify_hashes` | the document against `<url>.sha512`, else `<url>.sha256` — one small extra request per document |
+| Signature (requirement 19) | `app.csaf.verify_signatures` | the detached `<url>.asc` against the keys in the provider metadata's `public_openpgp_keys`, verified with **`sqv`** |
+
+`OpenPgpSignatureVerifier` loads a provider's keys once per run, only when something is
+pending, into a temporary keyring (`OpenPgpKeyring`, removed when the run is done). A
+signature counts as valid when `sqv` exits 0 **and** the primary-key fingerprint it prints
+is one the metadata declares; a signature made by a subkey prints its primary, so subkey
+signatures pass. `sqv` is Sequoia's verify-only tool that Debian 13 ships for apt — no
+new dependency; the Dockerfile asserts `sqv --version` in every image.
+
+**A failed check is a warning, not a rejection.** The document is imported either way:
+
+| Result | Effect |
+|--------|--------|
+| hash differs | WARNING in the log, `hash_mismatches` on the provider state (red on `/import-status`) |
+| signature invalid, or made by an undeclared key | WARNING in the log, `signature_failures` on the provider state (red on `/import-status`) |
+| no `.asc` next to the document | unsigned, not reported (Innomic signs nothing) |
+| no hash file, or not a digest | ignored — not every provider has to publish one |
+| provider declares no downloadable key, or `sqv` missing | no signature check for that provider, logged |
+
+The reasoning: measure first, tighten later. BSI TR-03191 obliges only the publishers to
+sign, and a hard rejection on day one would have turned every provider-side mistake into
+lost advisories. Measured on 2026-11-30: 14 of 15 providers publish keys (RSA,
+EdDSA at Stackable and Schneider), all 11 providers checked publish `.sha512` (Red Hat only
+`.sha256`), and every hash matched. Rejecting documents is a later decision, once the
+counters have been watched across all instances.
+
+What the check does not do: keys travel the same way as the documents (HTTPS, behind the
+outbound guard SEC-021), and there is no pinned fingerprint per provider. A valid signature
+therefore shows that the document is the one the provider signed, wherever it was served
+from — not that the provider metadata itself is genuine.
+
+Set either switch to `false` to turn a check off, then `bin/console cache:clear` and
+`docker compose restart php worker`.
+
 ## Provider state model
 
 The `csaf_provider_state` table tracks per-provider sync metadata. It is **not
@@ -469,24 +533,35 @@ audited** — purely operational. Schema:
 | `last_fetched_at` | Start of the last successful run — display only since the ledger (#319); read once by the ledger bootstrap |
 | `ledger_since` | Set by the ledger bootstrap; `NULL` = not yet on the ledger. Lower bound of the rebuild check |
 | `recent_feed_entries`, `pending_documents` | Read volume of the last run for `/import-status` (#319) |
+| `unsettled_documents` | Documents still pending right after being handled — a ledger loop (#354) |
+| `hash_mismatches`, `signature_failures` | Failed integrity checks of the last run (#358) |
 | `last_success_at` | Last successful run |
 | `last_error_at`, `last_error_message` | Last error context |
-| `consecutive_failures` | Auto-pause counter — when `≥ failure_threshold`, `paused = true` |
-| `active` | Admin toggle via `odinshield:csaf:provider-toggle` |
-| `paused` | Automatic pause flag — reset via `odinshield:csaf:resume` |
+| `failing_feeds` | Feeds failing right now, each with the start of its failure streak (#46) — display only since #319 |
+| `consecutive_failures` | Auto-pause counter — when `≥ failure_threshold`, status becomes `auto_paused` |
+| `status` | `enabled`, `auto_paused` or `disabled` (`CsafProviderStatus`) |
+| `last_pause_reminder_at` | Last reminder mail while auto-paused (#63) |
 | `advisories_imported_total` | Lifetime imports counter |
 | `created_at`, `updated_at` | `HasTimestamps` trait |
 
-### Active vs. paused
+The per-document state lives in `csaf_document_record` (`CsafDocumentRecord`, #319): one
+row per provider and document URL with feed stamp, outcome, attempts, last error, document
+id/version and last content change.
 
-The two flags are intentionally separate so that automated pauses don't kill an
-operator's manual choice:
+### Enabled, auto-paused, disabled
 
-- `active = false` — admin disabled this provider (e.g., not relevant for our use)
-- `paused = true` — automated pause after `failure_threshold` consecutive failures
+One status, three values, so that an automated pause never overrides an operator's
+manual choice:
 
-A pause is cleared by `odinshield:csaf:resume <key>`; the active flag is
-toggled by `odinshield:csaf:provider-toggle enable|disable <key>`.
+- `disabled` — an operator switched the provider off (e.g. not relevant for this
+  inventory). New registrations from `app.csaf.registered_disabled` start here.
+- `auto_paused` — the circuit breaker tripped after `failure_threshold` consecutive
+  failures. The runner skips it and reminds every `pause_reminder_days`.
+- `enabled` — eligible for the next run (`findRunnable()`).
+
+A pause is cleared by `odinshield:csaf:resume <key>` (counter and last error included);
+`odinshield:csaf:provider-toggle enable|disable <key>` switches between enabled and
+disabled.
 
 ## Configuration
 
@@ -500,10 +575,16 @@ parameters:
     app.csaf.max_document_attempts:      5        # then a document is given up and listed
     app.csaf.registered_disabled:        ['security_access_redhat_com']  # registered switched off
     app.csaf.failure_threshold:          3        # auto-pause threshold
+    app.csaf.pause_reminder_days_default: 7       # reminder while auto-paused (#63)
+    app.csaf.pause_reminder_days:        '%env(int:default:app.csaf.pause_reminder_days_default:CSAF_PAUSE_REMINDER_DAYS)%'
     app.csaf.http_timeout_seconds:       30
     app.csaf.batch_flush_size:           50       # Doctrine flush cadence
     app.csaf.memory_limit:               '512M'   # bumped at runAll() entry
-    app.csaf.min_severity:               'medium' # drop threshold
+    app.csaf.min_severity:               'medium' # drop threshold (unrated advisories pass, #356)
+    app.csaf.verify_hashes:              true     # hash check, warning only (#358)
+    app.csaf.verify_signatures:          true     # OpenPGP check with sqv, warning only (#358)
+    app.csaf.max_documents_per_provider_run: 750  # per-provider budget, 0 = none (#98)
+    app.csaf.skipped_directory_segments: ['/csaf/v2/vex/']  # directories not read (#98)
     app.csaf.schedule_cron_default:      '0 3,15 * * *'
     app.csaf.schedule_cron:              '%env(default:app.csaf.schedule_cron_default:CSAF_SCHEDULE_CRON)%'
     app.csaf.admin_email:                '%env(default::CSAF_ADMIN_EMAIL)%'
@@ -532,11 +613,11 @@ are involved and they serve different purposes:
 | `.env` at the repo root (created from `.env.deploy.example` on the prod host) | Docker Compose | variable substitution in `compose.deploy.yaml` |
 | `environment/.env` (committed) | Symfony at runtime | declares the parameter binding + default value |
 
-For a host-level value (`CSAF_ADMIN_EMAIL`, `CSAF_SCHEDULE_CRON`) to actually reach the
+For a host-level value (`CSAF_ADMIN_EMAIL`, `CSAF_SCHEDULE_CRON`, `CSAF_PAUSE_REMINDER_DAYS`) to actually reach the
 PHP/worker containers, **`compose.deploy.yaml` must map it** with the
 `VAR: ${VAR:-default}` pattern on both the `php` and the `worker` service blocks. The
 worker is critical: that's where Symfony Scheduler runs and needs to see the cron at
-boot. Both env vars are wired up today; see the two `# CSAF importer …` blocks in
+boot. All three are wired up today; see the two `# CSAF importer …` blocks in
 `compose.deploy.yaml`.
 
 Plus audit-ignore in `config/packages/dh_auditor.yaml`:
@@ -555,9 +636,11 @@ boot).
 
 ### Admin email for failure notifications
 
-`app.csaf.admin_email` is the recipient that `AdminFailureNotifier` writes to when
-a provider crosses `failure_threshold` consecutive failures and gets auto-paused.
-Configure it via the `CSAF_ADMIN_EMAIL` environment variable.
+`AdminFailureNotifier` mails when a provider crosses `failure_threshold` consecutive
+failures and gets auto-paused, and again every `pause_reminder_days` while it stays
+paused (#63). The recipients come from `OperatorRecipients`: every active user with
+`ROLE_ISB` or `ROLE_ADMIN`, plus `app.csaf.admin_email` if set, de-duplicated. Configure
+the extra address via the `CSAF_ADMIN_EMAIL` environment variable.
 
 ```bash
 # environment/.env       (committed default — leave empty)
@@ -573,12 +656,12 @@ mechanism — the variable name stays the same.
 
 **Behaviour:**
 
-- **Value set** — the mailer (`MAILER_DSN`) sends a plain-text message naming the
-  paused provider, the last error, and the resume command. The recipient is not
-  an OdinShield account — any mailbox or group alias works.
-- **Empty / unset** — the notifier silently no-ops and logs an `info` event
-  (`CSAF provider paused but admin_email not configured.`). Provider state still
-  flips to `paused = true`; just no email goes out.
+- **Recipients found** — the mailer (`MAILER_DSN`) sends a plain-text message naming
+  the paused provider, the last error, and the resume command. The configured
+  address need not be an OdinShield account — any mailbox or group alias works.
+- **No recipient at all** (no active ISB or admin, no configured address) — no mail,
+  a `warning` log line (`CSAF provider paused but no notification recipient exists —
+  mail not sent.`). The provider is auto-paused all the same.
 
 After changing the value, restart both PHP and worker so the new env reaches the
 Symfony container and the Messenger consumer:
@@ -605,6 +688,9 @@ docker compose exec php bin/console odinshield:csaf:provider-add <key> <name> <u
 docker compose exec php bin/console odinshield:csaf:provider-toggle enable|disable <key>
 docker compose exec php bin/console odinshield:csaf:resume <key>            # clears auto-pause
 
+# Re-read documents (forget the ledger records of the last N days, default 90)
+docker compose exec php bin/console odinshield:csaf:rewind <key> --days=N
+
 # Inspect the scheduler
 docker compose exec php bin/console debug:scheduler csaf
 ```
@@ -614,18 +700,21 @@ docker compose exec php bin/console debug:scheduler csaf
 ```text
 src/
 ├─ Command/
-│   ├─ CsafRunCommand.php
-│   ├─ CsafResumeProviderCommand.php
-│   ├─ CsafProviderListCommand.php
-│   ├─ CsafProviderToggleCommand.php
-│   └─ CsafProviderAddCommand.php
+│   ├─ CsafRunCommand.php                   # odinshield:csaf:run
+│   └─ CsafProviderCommands.php             # provider-add|-list|-toggle, resume, rewind
 │
 ├─ Entity/
 │   ├─ CsafProviderState.php
+│   ├─ CsafDocumentRecord.php               # document ledger (#319)
 │   └─ Vulnerability.php                    # extended with csafSources + cveIds
 │
+├─ Enum/
+│   ├─ CsafProviderStatus.php               # enabled | auto_paused | disabled
+│   └─ CsafDocumentOutcome.php              # ledger outcomes (#354)
+│
 ├─ Repository/
-│   ├─ CsafProviderStateRepository.php
+│   ├─ CsafProviderStateRepository.php      # findRunnable()
+│   ├─ CsafDocumentRecordRepository.php     # ledger reads, pruneBefore()
 │   ├─ VulnerabilityRepository.php          # findOneByCsafDocument(), findOpenImported()
 │   └─ SoftwareRepository.php               # findAllImportMatchable() — the Import gate
 │
@@ -639,8 +728,16 @@ src/
 │   └─ CsafImportSchedule.php
 │
 └─ Service/Csaf/
-    ├─ CsafImportRunner.php
+    ├─ CsafImportRunner.php                 # incl. the hash check (#358)
     ├─ AdminFailureNotifier.php
+    │
+    ├─ Ledger/
+    │   └─ DocumentLedger.php               # pending(), rebuild/version checks (#319)
+    │
+    ├─ Signature/
+    │   ├─ OpenPgpSignatureVerifier.php     # keys from the metadata, sqv (#358)
+    │   ├─ OpenPgpKeyring.php               # temporary keyring for one run
+    │   └─ SignatureVerdict.php             # valid | invalid | unsigned
     │
     ├─ Matching/
     │   ├─ KeyNormaliser.php                # equality after normalisation, near-miss containment
@@ -667,7 +764,8 @@ src/
     ├─ Fetcher/
     │   ├─ ProviderMetadataFetcher.php      # provider-metadata.json → ROLIE feed URLs
     │   ├─ AggregatorExpander.php           # aggregator.json → provider registration
-    │   └─ RolieFeedReader.php              # ROLIE feed → document URL list
+    │   ├─ RolieFeedReader.php              # ROLIE feed → document URL list
+    │   └─ ChangesCsvReader.php             # directory distribution (changes.csv)
     │
     ├─ Parser/
     │   └─ CsafDocumentParser.php           # JSON → DTO graph
@@ -681,14 +779,28 @@ config/packages/
 
 migrations/
 ├─ Version20260512153056.php                # csaf_provider_state + csaf_sources + mitre→manual
-└─ Version20260512171434.php                # cve_ids
+├─ Version20260512171434.php                # cve_ids
+├─ Version20261029190339.php                # csaf_document_record + ledger columns (#319)
+├─ Version20261130124325.php                # ledger instants as timestamptz (#351)
+└─ Version20261130131839.php                # signature_failures (#358)
 
 tests/
+├─ Support/OpenPgpTestSigner.php            # synthetic Ed25519 signatures (libsodium)
 ├─ Unit/Service/Csaf/
 │   ├─ Matching/                            # KeyNormaliser, ComparableVersion, VersionRange, CpeTokenParser, InventoryMatcher
+│   ├─ Ledger/DocumentLedgerTest.php
 │   ├─ CsafDocumentParserTest.php           # incl. synthetic fixtures modelled on BSI 1492 / SICK / Siemens
+│   ├─ ChangesCsvReaderTest.php
+│   ├─ ProviderMetadataFetcherTest.php
+│   ├─ OpenPgpSignatureVerifierTest.php
 │   └─ VulnerabilitySourceEnumTest.php
 └─ Functional/Csaf/
+    ├─ CsafImportRunnerTest.php
+    ├─ CsafDocumentRecordRepositoryTest.php
+    ├─ AggregatorExpanderTest.php
+    ├─ CsafProviderListCommandTest.php
+    ├─ CsafRewindCommandTest.php
+    ├─ PauseReminderTest.php
     ├─ VulnerabilityUpserterTest.php
     └─ VulnerabilityRecheckTest.php
 ```
@@ -735,9 +847,10 @@ stays open until a user resolves it.
   branch", but `<7.6.4` numerically also covers a patched 7.4.9. Accepted in
   plan decision D1/D5; the "Matched because" block makes it visible. A
   sibling-aware lower bound is a possible follow-up, not implemented.
-- **Relationship products are not matched** (D9). Red Hat's "package on
-  platform" model yields nothing; the memo is package-level matching via purl
-  if a RHEL product ever enters the inventory.
+- **`default_component_of` relationships are not matched** (D9, narrowed by
+  #352). Red Hat's "package on platform" model yields nothing; the memo is
+  package-level matching via purl if a RHEL product ever enters the inventory.
+  `installed_on` / `installed_with` are resolved (see [Matching](#matching-134)).
 - **Directory distribution is read, but not exhaustively.** Providers publishing
   via `distributions[].directory_url` instead of ROLIE are handled by
   `Fetcher/ChangesCsvReader` (`changes.csv`, paths resolved relative to the
@@ -748,47 +861,25 @@ stays open until a user resolves it.
   90-day window against 25,288 advisories, and without the exclusion the reader
   would follow it automatically. Note that a provider may offer *both*
   distribution types while carrying TLP labels on the ROLIE feed only.
-- **No CVSS v4.** v3.1 is preferred, v3.0 is the fallback. Advisories shipping
-  only CVSS v4 land at the document-level `aggregate_severity` fallback, or
-  `Informational` when neither is present.
+- **No CVSS v4.** v3.1 is preferred, then v3.0, then v2. CSAF 2.1 `metrics`
+  are not read yet — no provider shipped 2.1 in the 2026-11-30 survey. An
+  advisory with only CVSS v4 lands at the document-level `aggregate_severity`
+  fallback, or is imported unrated (as `Informational`) when neither is present.
 - **JSON column without index.** `csaf_sources` uses Postgres `JSON` not `JSONB`.
   Lookups work via cast on demand; switch to `JSONB` plus GIN when the import
   history crosses a few thousand rows.
 - **Severity threshold has no retro-effect.** Raising `min_severity` does not
   delete or close already-imported records; it only filters future imports. The
   upserter's fix-available note is also skipped for sub-threshold advisories.
-- **No OpenPGP signature verification — deliberately, not by omission**
-  (Issue #7, closed
-  won't-do on 2026-09-11). CSAF Trusted Providers sign both
-  `provider-metadata.json` and the individual advisories with OpenPGP keys whose
-  fingerprints are listed in `public_openpgp_keys[]`. A survey of all 17
-  registered providers on 2026-09-11 found that they do: 14 of 15 readable
-  providers declare keys, every provider that served a document also served an
-  `.asc` sibling, and 8 of 8 sampled signatures verified as good (BSI, Siemens,
-  SICK, ABB, KUNBUS, CERT@VDE, Red Hat, Stackable). The single non-signer was
-  `innomic`, which declares `role: csaf_provider` rather than *trusted
-  provider*.
-
-  Verification was still rejected, because it would not buy what the threat
-  model asks for. The key list and the advisory travel over the *same* TLS
-  connection from the *same* host: an attacker able to forge one forges the
-  other, so an unpinned check validates the chain against itself. Real
-  protection begins with a pinned fingerprint per provider (trust on first use,
-  alarm on key change) plus a decided policy for unsigned sources, subkey
-  handling, an operational bypass and tests — and that cost was judged
-  disproportionate here. Anything in between would be security theatre.
-
-  Two findings are worth keeping for whoever revisits this: signatures are
-  frequently made by a **subkey** of the fingerprint named in the metadata
-  (measured for SICK, ABB and CERT@VDE), so a fingerprint equality test would
-  reject legitimate documents — import the key and let the OpenPGP
-  implementation resolve the relation. And hash siblings are not uniformly
-  reachable (`.sha256` returns 403 at Siemens and Schneider, `.sha512` returns
-  404 at Red Hat), so no fixed variant can be assumed.
-
-  Reopen if a provider is actually compromised, if the CRA preparation requires
-  integrity checking of ingested security data, or if fingerprint pinning gets
-  built for another reason — verification is the cheap part once it exists.
+- **Integrity checks warn, they do not reject** (#358). A document with a
+  wrong hash or an invalid signature is imported and only counted; an unsigned
+  document is not reported at all. The provider's keys come over the same
+  HTTPS channel as its documents, with no pinned fingerprint per provider
+  (trust on first use, alarm on key change). Both are deliberate first steps —
+  see [Integrity checks](#integrity-checks-358). Pinning, a policy for unsigned
+  providers and rejection are the next steps if the counters stay at zero
+  across all instances, a provider is actually compromised, or the CRA
+  preparation requires them.
 
 ## Tests
 
@@ -799,6 +890,10 @@ The behaviour is locked down by:
 | `tests/Unit/Service/Csaf/Matching/*` | KeyNormaliser, ComparableVersion, VersionRange (real BSI/SICK/Siemens strings), CpeTokenParser, InventoryMatcher (hit reasons, version-outside, near-miss log, aliases) |
 | `tests/Unit/Service/Csaf/CsafDocumentParserTest.php` | Real-world BSI/GStreamer/OPNsense fixtures plus the live documents WID-SEC-W-2026-1492, SICK sca-2026-0013, Siemens SSA-019113; schema rejection, status filtering, identity/range extraction, relationship exclusion |
 | `tests/Unit/Service/Csaf/VulnerabilitySourceEnumTest.php` | Regression guard for the Mitre→Manual migration |
+| `tests/Unit/Service/Csaf/Ledger/DocumentLedgerTest.php` | `pending()` (no record, newer stamp, failed below the attempt limit), version and rebuild checks |
+| `tests/Unit/Service/Csaf/OpenPgpSignatureVerifierTest.php` | Valid, invalid, undeclared-key and unsigned documents, signed with `OpenPgpTestSigner` |
+| `tests/Functional/Csaf/CsafImportRunnerTest.php` | Run flow against mocked feeds: ledger bootstrap and outcomes, budget, self-check, hash and signature counters, outbound guard |
+| `tests/Functional/Csaf/CsafRewindCommandTest.php`, `PauseReminderTest.php` | `csaf:rewind`, reminder mails while auto-paused (#63) |
 | `tests/Functional/Csaf/VulnerabilityUpserterTest.php` | End-to-end scenarios — insert, idempotency, version bump, fix-available note (no status flip) + note dedup, no resolved mail, maintenance-source gate (repository query), software-without-AssetGroup, live BSI/SICK/Siemens documents, version outside range, unparseable inventory/advisory versions, aliases and near-misses, multi-CVE bundling, aggregate-severity fallback, severity threshold both passing and dropping |
 
 Run subsets:

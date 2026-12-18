@@ -136,6 +136,70 @@ final class VersionConsistencyTest extends TestCase
         );
     }
 
+    /**
+     * #198: the digest decides what gets built, the tag only documents it. Both are mirrored in the
+     * Makefile (build-local, build-release) and as defaults of every build in compose.override.yaml.
+     */
+    public function testFrankenphpDigestConsistentBetweenMakefileAndDockerfile(): void
+    {
+        $makefileValue = $this->readMakefileVariable('FRANKENPHP_DIGEST');
+
+        self::assertMatchesRegularExpression('/^sha256:[0-9a-f]{64}$/', (string) $makefileValue, 'Makefile FRANKENPHP_DIGEST must be a sha256 digest.');
+        self::assertSame(
+            $makefileValue,
+            $this->readDockerfileArgDefault('FRANKENPHP_DIGEST'),
+            'Drift detected: Makefile FRANKENPHP_DIGEST differs from the Dockerfile ARG default. Run make digests-update.',
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function composeOverrideDefaultProvider(): iterable
+    {
+        yield 'FRANKENPHP_VERSION' => ['FRANKENPHP_VERSION'];
+        yield 'FRANKENPHP_DIGEST' => ['FRANKENPHP_DIGEST'];
+    }
+
+    #[DataProvider('composeOverrideDefaultProvider')]
+    public function testComposeOverrideDefaultsMatchMakefile(string $name): void
+    {
+        $compose = (string) file_get_contents(self::PROJECT_ROOT.'/compose.override.yaml');
+        preg_match_all('/^\s+'.$name.':\s*\$\{'.$name.':-([^}]+)\}\s*$/m', $compose, $matches);
+
+        // netguard, php, worker and claude all build from the Dockerfile.
+        self::assertCount(4, $matches[1], sprintf('compose.override.yaml must pass %s to all four builds.', $name));
+        foreach ($matches[1] as $default) {
+            self::assertSame($this->readMakefileVariable($name), $default, sprintf('Drift detected: a compose.override.yaml default for %s differs from the Makefile.', $name));
+        }
+    }
+
+    public function testDockerfileBaseImagesArePinnedByDigest(): void
+    {
+        $dockerfile = (string) file_get_contents(self::PROJECT_ROOT.'/Dockerfile');
+        preg_match_all('/^FROM\s+(\S+)/m', $dockerfile, $matches);
+        preg_match_all('/^FROM\s+\S+\s+AS\s+(\S+)/m', $dockerfile, $stages);
+
+        foreach ($matches[1] as $image) {
+            // Stage names are not images; node only feeds the dev-only claude stage.
+            if (\in_array($image, $stages[1], true) || str_starts_with($image, 'node:')) {
+                continue;
+            }
+            self::assertMatchesRegularExpression('/@(sha256:[0-9a-f]{64}|\$\{FRANKENPHP_DIGEST\})$/', $image, sprintf('Dockerfile base image %s must be pinned by digest (make digests-update).', $image));
+        }
+    }
+
+    public function testMakefileBuildPassesFrankenphpDigestArg(): void
+    {
+        $makefile = (string) file_get_contents(self::PROJECT_ROOT.'/Makefile');
+
+        self::assertSame(
+            2,
+            preg_match_all('/--build-arg\s+FRANKENPHP_DIGEST=\$\(FRANKENPHP_DIGEST\)/', $makefile),
+            'build-local and build-release must pass --build-arg FRANKENPHP_DIGEST=$(FRANKENPHP_DIGEST) to docker build.',
+        );
+    }
+
     public function testPagefindVersionConsistentBetweenMakefileAndDockerfile(): void
     {
         $makefileValue = $this->readMakefileVariable('PAGEFIND_VERSION');

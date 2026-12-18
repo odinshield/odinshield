@@ -91,7 +91,7 @@ Open the dashboard – the start page after login. Click the right-hand number o
 * **Two numbers per card.** On the left the **Global** figure across all vulnerabilities, on the right **Assigned to you** – only entries where you are the responsible person. The **Assigned to me** filter in the list uses the same rule. The bell counter is narrower: it counts only your entries in status **Open**.
 * **"Critical & High"** counts both severities. Clicking the card opens the list filtered to the same set – the number there matches the card.
 * **The active set is counted:** Open, In Progress, Resolved and Deferred. Closed and risk-accepted vulnerabilities are not included.
-* **"End of support approaching"** lists software whose end-of-life lies within the next **90 days** or has already passed.
+* **"Security updates ending soon"** lists active software whose end of security updates lies within the next **90 days** or has already passed.
 * **"Review overdue"** lists manually maintained software not reviewed for more than **30 days** – with the **Mark reviewed** button right there (see [Inventory](inventar)).
 
 The global figure and the monthly chart are visible to every signed-in person, even without a role or assignment. Anyone who then sees nothing in the list has no access rights to individual entries – the list explains that on the spot.

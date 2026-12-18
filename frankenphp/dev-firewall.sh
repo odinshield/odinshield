@@ -17,7 +17,7 @@
 #
 # Environment:
 #   FIREWALL_RUN_AS               uid:gid to run the command as (required)
-#   FIREWALL_ALLOW                space-separated host:port exceptions (claude: git01:443)
+#   FIREWALL_ALLOW                space-separated host:port exceptions (claude: the internal Git server)
 #   FIREWALL_ALLOW_GATEWAY_PORTS  space-separated TCP ports open on the Docker host (Xdebug 9003)
 #   FIREWALL_READY_FILE           touched once the rules are in place (healthcheck of netguard)
 set -euo pipefail
@@ -31,7 +31,7 @@ if [ "$(id -u)" != 0 ]; then
     exit 1
 fi
 
-# The host's extra CAs, where mounted (claude): git01 is signed by the internal root CA.
+# The host's extra CAs, where mounted (claude): for a Git server signed by an internal root CA.
 if compgen -G '/usr/local/share/ca-certificates/host/*.crt' >/dev/null; then
     update-ca-certificates >/dev/null 2>&1
 fi

@@ -15,7 +15,7 @@ Answers to common questions about your daily work with OdinShield.
     </div>
     <div class="manual-feature-card">
         <h4>Inventory</h4>
-        <p>Questions about software creation, reviews, and EOL dates.</p>
+        <p>Questions about software creation, reviews, and successor versions.</p>
     </div>
     <div class="manual-feature-card">
         <h4>CSAF imports</h4>
@@ -83,6 +83,7 @@ Answers to common questions about your daily work with OdinShield.
     <summary>What happens when I create a successor version?</summary>
     <div>
         OdinShield asks you per asset group whether it stays on the old version or migrates to the new one. This creates a seamless history.
+        You keep the old version active or mark it inactive. Its <strong>end of security updates</strong> stays as it is – switching versions in-house does not end the vendor's updates.
     </div>
 </details>
 

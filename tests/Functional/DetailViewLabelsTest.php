@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\Vendor;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Read-only views say what their buttons do (#207, UX-45).
@@ -52,13 +51,5 @@ final class DetailViewLabelsTest extends AbstractWebTestCase
         $footer = $crawler->filter('.card-footer a.btn-outline-secondary');
         self::assertSame('Back to list', trim($footer->text()));
         self::assertStringStartsWith('/vendor', (string) $footer->attr('href'));
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        /** @var EntityManagerInterface $em */
-        $em = $this->client->getContainer()->get('doctrine')->getManager();
-
-        return $em;
     }
 }

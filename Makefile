@@ -13,7 +13,10 @@
 ODINSHIELD_VERSION = $(shell cat VERSION 2>/dev/null || echo 0.0.0-dev)
 # Build-time pinned dependency versions. The Dockerfile mirrors these as ARG
 # defaults; VersionConsistencyTest verifies they don't drift.
-FRANKENPHP_VERSION = 1.13.6-php8.5
+FRANKENPHP_VERSION = 1.14.2-php8.5
+# Multi-arch index digest of that tag (#198) — the digest decides what gets built. After a version
+# bump run `make digests-update`; make release refreshes it (and the Dockerfile's other base images).
+FRANKENPHP_DIGEST = sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c
 PAGEFIND_VERSION = v1.5.2
 # REUSE tool for `make reuse-lint` (#244). No project dependency; pinned so a new release cannot
 # block the gate unannounced. On the host a throwaway container, in the claude container a venv.
@@ -48,8 +51,16 @@ SHELL_SCRIPTS = $(shell git ls-files '*.sh') .githooks/pre-push
 # content/structure changes. Mirrored in environment/.env (MANUAL_VERSION) and
 # referenced as fallback in config/services.yaml; VersionConsistencyTest enforces.
 # MAJOR: chapter restructure · MINOR: new chapter or substantial content · PATCH: corrections
-MANUAL_VERSION = 1.5.2
-GITEA = 
+MANUAL_VERSION = 1.6.0
+# Internal Git server and registry (#404): host and owner live in the untracked .make.local
+# (template: .make.local.example), so the published snapshot names no internal host. Without it
+# build-release has no registry to push to and the claude container no Gitea exception.
+-include .make.local
+GITEA_HOST ?=
+GITEA_OWNER ?=
+GITEA = $(GITEA_HOST)/$(GITEA_OWNER)/
+# compose.override.yaml reads it for the claude service's dev-firewall (FIREWALL_ALLOW).
+export CLAUDE_FIREWALL_ALLOW = $(if $(GITEA_HOST),$(GITEA_HOST):443)
 # The git remote is named `main`, not `origin` (release skill, deploy/gitea-release.py).
 GIT_REMOTE = main
 # `make ci` (claude container) stamps the commit it checked here; push, ship, build-release and the
@@ -69,7 +80,7 @@ PROD_FORBIDDEN_BINS = node npm npx claude composer git make biome shfmt markdown
 PROD_FORBIDDEN_PATHS = /app/.git /app/.claude /app/CLAUDE.md /app/MEMORY.md /app/.devcontainer /app/tools /app/.githooks /app/deploy /app/Makefile /app/tests
 export PROD_FORBIDDEN_BINS PROD_FORBIDDEN_PATHS
 
-export FRANKENPHP_VERSION
+export FRANKENPHP_VERSION FRANKENPHP_DIGEST
 export PAGEFIND_VERSION
 export MANUAL_VERSION
 export NODE_VERSION CLAUDE_CODE_VERSION DEV_BROWSER_VERSION BIOME_VERSION MARKDOWNLINT_VERSION SHFMT_VERSION
@@ -219,6 +230,15 @@ outdated: ## List outdated importmap packages, direct Composer dependencies and 
 		gitleaks=$(GITLEAKS_VERSION) symfony=$(SYMFONY_CLI_VERSION) reuse=$(REUSE_VERSION) \
 		shfmt=$(SHFMT_VERSION) biome=$(BIOME_VERSION) markdownlint=$(MARKDOWNLINT_VERSION) \
 		node=$(NODE_VERSION) claude-code=$(CLAUDE_CODE_VERSION) dev-browser=$(DEV_BROWSER_VERSION)
+	-@python3 -B tools/image-digests.py
+
+.PHONY: digests
+digests: ## Base images pinned by digest: pinned vs. what each tag points to now (informative, #198)
+	-@python3 -B tools/image-digests.py
+
+.PHONY: digests-update
+digests-update: ## Refresh the base image digests to what their tags point to now — tags stay (make release runs it)
+	@python3 -B tools/image-digests.py --update
 
 ## —— Database ————————————————————————————————————————————————————————————————
 .PHONY: migration
@@ -330,12 +350,16 @@ ifndef IN_CONTAINER
 endif
 	@test -n "$(v)" || { echo "usage: make release v=X.Y.Z[-suffix]"; exit 1; }
 	@echo "$(v)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.+-]+)?$$' || { echo "ERROR: '$(v)' is not a valid SemVer string"; exit 1; }
-	@$(GIT) diff --quiet VERSION environment/.env || { echo "ERROR: VERSION or environment/.env have uncommitted changes — clean working tree required"; exit 1; }
+	@$(GIT) diff --quiet VERSION environment/.env Dockerfile Makefile compose.override.yaml || { echo "ERROR: VERSION, environment/.env or the digest files have uncommitted changes — clean working tree required"; exit 1; }
+	@# #198: without Dependabot the base image digests move only here — every release picks up the
+	@# Debian security updates of its base images. Tags stay; a failed lookup stops the release.
+	@$(call GREEN, "Refreshing base image digests...")
+	@python3 -B tools/image-digests.py --update
 	@$(call GREEN, "Bumping version to v$(v)...")
 	@echo "$(v)" > VERSION
 	@sed -i "s/^APP_VERSION=.*/APP_VERSION=$(v)/" environment/.env
 	@$(call GREEN, "Creating commit and tag v$(v)...")
-	@$(GIT) add VERSION environment/.env
+	@$(GIT) add VERSION environment/.env Dockerfile Makefile compose.override.yaml
 	@$(GIT) commit -m "RELEASE v$(v)"
 	@$(GIT) tag "v$(v)"
 	@$(call GREEN, "Running make ci on the release commit (includes the version consistency tests)...")
@@ -429,15 +453,16 @@ sbom: ## Generate the CycloneDX SBOM locally (the image build does this on its o
 .PHONY: build-local
 build-local: ## Build prod image locally (cached, no push)
 	@$(call GREEN, "Build OdinShield prod image - local cached build...")
-	$(DOCKER) build -f Dockerfile --build-arg FRANKENPHP_VERSION=$(FRANKENPHP_VERSION) --build-arg PAGEFIND_VERSION=$(PAGEFIND_VERSION) --build-arg APP_VERSION=$(ODINSHIELD_VERSION) --target=frankenphp_prod -t odinshield:$(ODINSHIELD_VERSION) .
+	$(DOCKER) build -f Dockerfile --build-arg FRANKENPHP_VERSION=$(FRANKENPHP_VERSION) --build-arg FRANKENPHP_DIGEST=$(FRANKENPHP_DIGEST) --build-arg PAGEFIND_VERSION=$(PAGEFIND_VERSION) --build-arg APP_VERSION=$(ODINSHIELD_VERSION) --target=frankenphp_prod -t odinshield:$(ODINSHIELD_VERSION) .
 
 .PHONY: build-release
 build-release: ## Preflight + stamp check + clean rebuild + push to Gitea registry + publish Gitea release entry
 	$(MAKE) release-preflight
 	@test -z "$$($(GIT) status --porcelain)" || { echo "ERROR: working tree not clean"; $(GIT) status --short; exit 1; }
 	@$(CI_STAMPED) || { echo "ERROR: HEAD has not passed make ci — run make ci in the claude container first"; exit 1; }
+	@test -n "$(GITEA_HOST)" -a -n "$(GITEA_OWNER)" || { echo "ERROR: GITEA_HOST/GITEA_OWNER not set — copy .make.local.example to .make.local"; exit 1; }
 	@$(call GREEN, "Build OdinShield prod image - clean rebuild...")
-	$(DOCKER) build --no-cache --pull -f Dockerfile --build-arg FRANKENPHP_VERSION=$(FRANKENPHP_VERSION) --build-arg PAGEFIND_VERSION=$(PAGEFIND_VERSION) --build-arg APP_VERSION=$(ODINSHIELD_VERSION) --target=frankenphp_prod -t odinshield:$(ODINSHIELD_VERSION) .
+	$(DOCKER) build --no-cache --pull -f Dockerfile --build-arg FRANKENPHP_VERSION=$(FRANKENPHP_VERSION) --build-arg FRANKENPHP_DIGEST=$(FRANKENPHP_DIGEST) --build-arg PAGEFIND_VERSION=$(PAGEFIND_VERSION) --build-arg APP_VERSION=$(ODINSHIELD_VERSION) --target=frankenphp_prod -t odinshield:$(ODINSHIELD_VERSION) .
 	$(MAKE) prod-check
 	@$(call GREEN, "Tag and push to Gitea...")
 	$(DOCKER) tag odinshield:$(ODINSHIELD_VERSION) $(GITEA)odinshield:$(ODINSHIELD_VERSION)
@@ -488,8 +513,9 @@ ifdef IN_CONTAINER
 	@echo "Already inside the claude container"; exit 1
 endif
 	@test -e .claude/settings.local.json || echo '{}' > .claude/settings.local.json
-	@GITEA_ISSUE_TOKEN=$$(pass show gitea-claude-bot/git.example.org 2>/dev/null | head -1); \
-	[ -n "$$GITEA_ISSUE_TOKEN" ] || echo "Hint: no Gitea issue token (pass locked or gitea-claude-bot/git.example.org missing) - starting without"; \
+	@[ -n "$(GITEA_HOST)" ] || echo "Hint: GITEA_HOST not set (.make.local missing) - no Gitea access from the container"
+	@GITEA_ISSUE_TOKEN=$$($(if $(GITEA_HOST),pass show gitea-claude-bot/$(GITEA_HOST) 2>/dev/null | head -1,true)); \
+	[ -n "$$GITEA_ISSUE_TOKEN" ] || echo "Hint: no Gitea issue token (pass locked or gitea-claude-bot/$(GITEA_HOST) missing) - starting without"; \
 	export GITEA_ISSUE_TOKEN; \
 	$(DOCKER_COMP) --profile claude run --rm --build -e GITEA_ISSUE_TOKEN -e TERM -e COLORTERM=truecolor \
 		$(if $(wildcard $(CLAUDE_LEARNINGS_DIR)/.),-v $(CLAUDE_LEARNINGS_DIR):/home/claude/.claude/skills/learnings:ro) \
@@ -524,9 +550,14 @@ fix: ## Apply every auto-fixer: php-cs-fixer + Biome + shfmt + markdownlint (con
 lint-yaml: ## Lint the YAML under config/
 	@$(SYMFONY_CONSOLE) lint:yaml config
 
+.PHONY: lint-expressions
+lint-expressions: ## Lint the expressions in controller attributes and config (#[IsGranted], security access_control)
+	@$(SYMFONY_CONSOLE) lint:expressions
+
 .PHONY: verify
-verify: ## Quick gate, part of make ci (no stamp): lint-yaml + lint-php + stan + twig-lint + trans-lint + lint-stimulus + test (runs in the claude container)
+verify: ## Quick gate, part of make ci (no stamp): lint-yaml + lint-expressions + lint-php + stan + twig-lint + trans-lint + lint-stimulus + test (runs in the claude container)
 	$(MAKE) lint-yaml
+	$(MAKE) lint-expressions
 	$(MAKE) lint-php
 	$(MAKE) stan
 	$(MAKE) twig-lint
