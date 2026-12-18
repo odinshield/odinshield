@@ -7,8 +7,9 @@ twig:
     # #206: links each widget to its hint and errors (aria-describedby/aria-invalid).
     form_themes: ['form/a11y_layout.html.twig']
     # #392: `email.image('@images/…')` embeds an image into a TemplatedEmail inline (CID).
+    # Not under assets/: the prod image excludes it, and a missing Twig path breaks every render.
     paths:
-        '%kernel.project_dir%/assets/img': images
+        '%kernel.project_dir%/templates/email/img': images
     globals:
         app_version: '%app_version%'
         manual_version: '%manual_version%'

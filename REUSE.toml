@@ -15,6 +15,7 @@ path = [
     "symfony.lock",
     "VERSION",
     "assets/img/**",
+    "templates/email/img/**",
     "public/**",
     "bin/**",
     "config/bundles.php",
