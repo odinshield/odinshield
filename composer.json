@@ -28,7 +28,7 @@
         "dragonmantank/cron-expression": "^3.6.1",
         "league/commonmark": "^2.10.10",
         "phpdocumentor/reflection-docblock": "^5.6 || ^6.0.3",
-        "phpstan/phpdoc-parser": "^2.4.1",
+        "phpstan/phpdoc-parser": "^2.6.1",
         "symfony/asset": "8.2.*",
         "symfony/asset-mapper": "8.2.*",
         "symfony/console": "8.2.*",
@@ -52,12 +52,12 @@
         "symfony/scheduler": "8.2.*",
         "symfony/security-bundle": "8.2.*",
         "symfony/serializer": "8.2.*",
-        "symfony/stimulus-bundle": "^3.8",
+        "symfony/stimulus-bundle": "^3.9",
         "symfony/string": "8.2.*",
         "symfony/translation": "8.2.*",
         "symfony/twig-bundle": "8.2.*",
         "symfony/uid": "8.2.*",
-        "symfony/ux-chartjs": "^3.8",
+        "symfony/ux-chartjs": "^3.9",
         "symfony/ux-live-component": "^3.9.1",
         "symfony/ux-turbo": "^3.9.1",
         "symfony/validator": "8.2.*",
@@ -74,6 +74,19 @@
             "phpstan/extension-installer": true,
             "symfony/flex": true,
             "symfony/runtime": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-rgff-47cp-r7qy": "Twig CVE-2026-156287: no sandbox in use; fix 3.32.1 (2026-12-21) allowed from 2027-01-04",
+                "PKSA-hw1r-dr9r-zdcm": "Twig CVE-2026-156288: no sandbox in use; fix 3.32.1 (2026-12-21) allowed from 2027-01-04",
+                "PKSA-f86z-x44d-xqqr": "Twig CVE-2026-156285: no autoescape/embed tags in our templates; fix 3.32.1 allowed from 2027-01-04",
+                "PKSA-z3tt-2wwq-j9dq": "Twig CVE-2026-156286: no autoescape tag in our templates; fix 3.32.1 allowed from 2027-01-04",
+                "PKSA-pfdn-kcbw-n4m7": "commonmark table limits bypass: only renders the manual from our own files; fix 2.11.1 (2026-12-22) allowed from 2027-01-05",
+                "PKSA-xfng-ksst-nh51": "commonmark Embed extension DoS: Embed extension not loaded (only CommonMarkCore, HeadingPermalink, Table); fix 2.12.0 (2026-12-28) allowed from 2027-01-11",
+                "PKSA-q5t3-8g8c-p7t9": "email-validator CRLF via quoted local part/comment/domain literal: user addresses pass Assert\\Email html5 (no quotes, comments, literals, CRLF), others set by the operator; fix 4.0.7 (2026-12-28) allowed from 2027-01-11",
+                "PKSA-vkg8-98zx-4wms": "email-validator quadratic CPU on long Unicode domain labels: html5 mode admits ASCII labels only, Mime\\Address skips egulias for simple addresses; fix 4.0.7 (2026-12-28) allowed from 2027-01-11",
+                "PKSA-n1cr-865k-z8y6": "nette/utils quadratic time in Strings::toAscii()/webalize(): only pulled in via league/config -> nette/schema, which calls truncate()/length() only, neither function used anywhere; fix 4.1.7 (2026-12-26) allowed from 2027-01-09"
+            }
         },
         "bump-after-update": true,
         "sort-packages": true
@@ -126,12 +139,12 @@
         }
     },
     "require-dev": {
-        "friendsofphp/php-cs-fixer": "^3.95.32",
-        "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.3.7",
-        "phpstan/phpstan-doctrine": "^2.1.2",
-        "phpstan/phpstan-symfony": "^2.1.1",
-        "phpunit/phpunit": "^13.4.8",
+        "friendsofphp/php-cs-fixer": "^3.95.33",
+        "phpstan/extension-installer": "^1.4.4",
+        "phpstan/phpstan": "^2.4.0",
+        "phpstan/phpstan-doctrine": "^2.1.9",
+        "phpstan/phpstan-symfony": "^2.1.3",
+        "phpunit/phpunit": "^13.5.2",
         "symfony/browser-kit": "8.2.*",
         "symfony/css-selector": "8.2.*",
         "symfony/debug-bundle": "8.2.*",

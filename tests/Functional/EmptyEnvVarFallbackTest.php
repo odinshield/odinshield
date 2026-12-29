@@ -40,6 +40,13 @@ class EmptyEnvVarFallbackTest extends KernelTestCase
     {
         yield 'CSAF pause reminder' => ['CSAF_PAUSE_REMINDER_DAYS', 'app.csaf.pause_reminder_days', 7];
         yield 'exploitation pause reminder' => ['EXPLOITATION_PAUSE_REMINDER_DAYS', 'app.exploitation.pause_reminder_days', 7];
+        yield 'end-of-support warning' => ['DEADLINE_EOS_WARN_DAYS', 'app.deadlines.eos_warn_days', 90];
+        yield 'software review' => ['DEADLINE_REVIEW_STALE_DAYS', 'app.deadlines.review_stale_days', 30];
+        yield 'acceptance review' => ['DEADLINE_REVIEW_WARN_DAYS', 'app.deadlines.review_warn_days', 30];
+        yield 'remediation critical' => ['DEADLINE_REMEDIATION_CRITICAL_DAYS', 'app.deadlines.remediation_critical_days', 7];
+        yield 'remediation high' => ['DEADLINE_REMEDIATION_HIGH_DAYS', 'app.deadlines.remediation_high_days', 30];
+        yield 'remediation medium' => ['DEADLINE_REMEDIATION_MEDIUM_DAYS', 'app.deadlines.remediation_medium_days', 90];
+        yield 'remediation low' => ['DEADLINE_REMEDIATION_LOW_DAYS', 'app.deadlines.remediation_low_days', 180];
     }
 
     #[DataProvider('castingEnvVars')]
@@ -94,6 +101,18 @@ class EmptyEnvVarFallbackTest extends KernelTestCase
             $this->parameterWith('EXPLOITATION_KEV_URL', '', 'app.exploitation.kev_url'),
         );
         self::assertSame($mirror, $this->parameterWith('EXPLOITATION_KEV_URL', $mirror, 'app.exploitation.kev_url'));
+    }
+
+    /**
+     * #385: RemediationDeadline reads the per-band map, which only references the scalar
+     * parameters — a configured band must arrive in the map as an int, the others keep their default.
+     */
+    public function testConfiguredRemediationDaysReachTheBandMap(): void
+    {
+        self::assertSame(
+            ['critical' => 7, 'high' => 21, 'medium' => 90, 'low' => 180],
+            $this->parameterWith('DEADLINE_REMEDIATION_HIGH_DAYS', '21', 'app.deadlines.remediation_days'),
+        );
     }
 
     private function parameterWith(string $envVar, string $value, string $parameter): mixed

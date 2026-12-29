@@ -72,6 +72,40 @@ final class ImportStatusControllerTest extends AbstractWebTestCase
     }
 
     /**
+     * #414: switched-off sources sit below the running ones, collapsed and grouped by the list
+     * that registered them; every row names its origin.
+     */
+    public function testDisabledSourcesAreCollapsedAndGroupedByOrigin(): void
+    {
+        /** @var EntityManagerInterface $em */
+        $em = $this->client->getContainer()->get('doctrine')->getManager();
+        $em->persist((new CsafProviderState('running', 'Running Provider', 'https://run.test/m.json'))->setSource('bsi'));
+        foreach (['phoenix' => 'Phoenix Contact', 'wago' => 'WAGO'] as $key => $name) {
+            $em->persist((new CsafProviderState($key, $name, 'https://'.$key.'.test/m.json'))->setSource('certvde')->setStatus(CsafProviderStatus::Disabled));
+        }
+        $em->persist((new CsafProviderState('own', 'Own Provider', 'https://own.test/m.json'))->setSource('manual')->setStatus(CsafProviderStatus::Disabled));
+        $em->flush();
+
+        $this->loginAsAdmin();
+        $crawler = $this->client->request('GET', '/import-status');
+
+        self::assertResponseIsSuccessful();
+        $running = $crawler->filter('.card > .table-responsive tbody')->text();
+        self::assertStringContainsString('Running Provider', $running);
+        self::assertStringContainsString('BSI', $running, 'The origin is named below the provider.');
+        self::assertStringNotContainsString('WAGO', $running, 'Disabled sources are not in the main table.');
+
+        $disabled = $crawler->filter('details.import-status-disabled');
+        self::assertCount(1, $disabled);
+        self::assertStringContainsString('3', $disabled->filter('summary')->text());
+        $groups = $disabled->filter('h3')->each(static fn ($h): string => $h->text());
+        self::assertCount(2, $groups);
+        self::assertStringContainsString('CERT@VDE (2)', implode(' | ', $groups));
+        self::assertStringContainsString('(1)', implode(' | ', $groups));
+        self::assertStringContainsString('provider-toggle enable', $disabled->text());
+    }
+
+    /**
      * #208: the enrichment row is always listed, so the page is never empty — but without any CSAF
      * provider an admin has to learn how one is added.
      */

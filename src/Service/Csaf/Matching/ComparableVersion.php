@@ -13,7 +13,7 @@ namespace App\Service\Csaf\Matching;
  * The comparable part of a version string: its leading dotted-numeric prefix (#134, D4).
  *
  * `7.6.3 build 1234` → 7.6.3, `2024 R2` → 2024, `V3.1.6` → 3.1.6, `11 23H2` → 11, the date
- * `2026-10-19` → 2026.10.19. A string with
+ * `2026-10-19` → 2026.10.19, `FW11` → 11 ({@see VersionNotation}, #444). A string with
  * no numeric start (`latest`, `Build 2026-A`) has no comparable version — `fromString()` returns
  * null and the caller treats the software as "any version" (fail-open, visible warning).
  *
@@ -40,6 +40,8 @@ final readonly class ComparableVersion implements \Stringable
         if (null === $version) {
             return null;
         }
+        // #444: the same vendor spellings as on the advisory side — inventory `FW11` is 11.
+        $version = VersionNotation::normalise($version);
         // #353: date versions (CISA: `<2026-10-19`) compare as year.month.day, not as the year.
         if (1 === preg_match('/^\s*(\d{4})-(\d{2})-(\d{2})(?![\d])/', $version, $m)) {
             return new self([(int) $m[1], (int) $m[2], (int) $m[3]]);

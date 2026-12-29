@@ -23,7 +23,7 @@ How to use the application is described in the user manual inside the app, at `/
 
 | Source | What it is | Scope |
 |---|---|---|
-| **CSAF** | Trusted Providers (BSI WID, CISA, Red Hat, Siemens, …), discovered via the BSI aggregator | Creates and updates vulnerabilities. Matches vendor/product **keys** (plus aliases) and the inventory **version** — no CPE |
+| **CSAF** | Trusted Providers (BSI WID, CISA, Red Hat, Siemens, …), discovered via the BSI aggregator; the 42 OT vendors of the CERT@VDE aggregator (Phoenix Contact, WAGO, Beckhoff, Festo, …) are registered **disabled** — enable the ones you run with `odinshield:csaf:provider-toggle enable <key>` | Creates and updates vulnerabilities. Matches vendor/product **keys** (plus aliases) and the inventory **version** — no CPE |
 | **FIRST EPSS + CISA KEV** | Daily enrichment — adds an EPSS score and the actively-exploited flag | Every open vulnerability with a CVE, whatever its source. Never creates a vulnerability |
 
 The CSAF importer only ever touches software whose maintenance source is **Import**, and
@@ -46,7 +46,8 @@ connection except through Traefik.
 | Destination | Purpose |
 |---|---|
 | `wid.cert-bund.de` | BSI CSAF aggregator — lists the CSAF providers |
-| **every provider the aggregator lists** | CSAF documents and their signatures. The list changes when the BSI adds or removes a provider, so a fixed allow-list of hosts will go stale; prefer allowing HTTPS out, or an HTTP proxy |
+| `aggregator.certvde.com` | CERT@VDE CSAF aggregator — lists 42 OT vendors, registered disabled |
+| **every enabled provider the aggregators list** | CSAF documents and their signatures (CERT@VDE: `*.csaf-tp.certvde.com`). The lists change when a provider is added or removed, so a fixed allow-list of hosts will go stale; prefer allowing HTTPS out, or an HTTP proxy |
 | `api.first.org` | EPSS scores |
 | `www.cisa.gov` | Known Exploited Vulnerabilities (KEV) catalogue |
 | `raw.githubusercontent.com` | Release check (`version.json`); also the KEV mirror if you set `EXPLOITATION_KEV_URL` |
@@ -213,6 +214,7 @@ odinshield:csaf:provider-toggle enable|disable <key>
 odinshield:csaf:provider-add <key> <name> <url>    # a provider the aggregator does not list
 odinshield:csaf:resume <key>                       # un-pause a provider after repeated failures
 odinshield:csaf:rewind <key> [--days=90]           # read that provider's last N days again
+odinshield:csaf:probe <key>|--aggregator-url=<url> # measure sources read-only, imports nothing
 
 # Exploitation enrichment (EPSS + KEV)
 odinshield:exploitation:run [--sync]

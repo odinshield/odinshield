@@ -31,6 +31,14 @@ class CsafProviderState
     #[ORM\Column(length: 500)]
     private string $providerMetadataUrl;
 
+    /**
+     * Which list registered the provider (#414): a `source` of `app.csaf.aggregators` /
+     * `app.csaf.direct_providers` (`bsi`, `certvde`) or `manual` (provider-add). Null for a row
+     * registered before 2.5.0 that no configured list names.
+     */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $source = null;
+
     /** Start of the last successful run. A read boundary until the document ledger (#319), now display only. */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $lastFetchedAt = null;
@@ -132,6 +140,18 @@ class CsafProviderState
     public function getDisplayName(): string
     {
         return $this->displayName;
+    }
+
+    public function getSource(): ?string
+    {
+        return $this->source;
+    }
+
+    public function setSource(?string $source): static
+    {
+        $this->source = $source;
+
+        return $this;
     }
 
     public function setDisplayName(string $displayName): static

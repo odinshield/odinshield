@@ -3,12 +3,33 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 parameters:
-    app.csaf.bsi_provider_metadata_url: 'https://wid.cert-bund.de/.well-known/csaf/provider-metadata.json'
-    # BSI aggregator listing other CSAF Trusted Providers (Red Hat, Siemens, Schneider,
-    # ABB, SICK, …). Read on every import run by AggregatorExpander to register newly
-    # accredited providers as CsafProviderState rows. This is a different document from
-    # bsi_provider_metadata_url (the latter is BSI's own provider feed).
-    app.csaf.bsi_aggregator_url: 'https://wid.cert-bund.de/.well-known/csaf-aggregator/aggregator.json'
+    # Issue #414: where CSAF providers come from (App\Service\Csaf\CsafSourceCatalog). `source`
+    # is stored on every provider an entry registers and shown on /import-status and in
+    # `odinshield:csaf:provider-list`.
+    #
+    # Registered directly on every run if missing: the BSI's own provider feed (WID).
+    app.csaf.direct_providers:
+        - key: 'bsi_wid'
+          name: 'BSI Warn- und Informationsdienst'
+          url: 'https://wid.cert-bund.de/.well-known/csaf/provider-metadata.json'
+          source: 'bsi'
+    # Aggregators read on every run (AggregatorExpander) to register providers they list that are
+    # not registered yet; an existing provider keeps its status. In this order — a provider listed
+    # twice is registered by the first. One failing aggregator does not stop the others.
+    # - BSI: a "lister" of the Trusted Providers it accredits (Siemens, Schneider, ABB, SICK, …).
+    # - CERT@VDE: a full aggregator of 42 OT vendors, mostly German-speaking (Phoenix Contact, WAGO,
+    #   Beckhoff, Festo, Pilz, CODESYS, …; measured 2026-12-28, all on *.csaf-tp.certvde.com). Registered
+    #   **disabled**: an installation needs the few whose products it runs and enables them with
+    #   `odinshield:csaf:provider-toggle enable <key>`.
+    app.csaf.aggregators:
+        - source: 'bsi'
+          name: 'BSI'
+          url: 'https://wid.cert-bund.de/.well-known/csaf-aggregator/aggregator.json'
+          register_disabled: false
+        - source: 'certvde'
+          name: 'CERT@VDE'
+          url: 'https://aggregator.certvde.com/.well-known/csaf-aggregator/aggregator.json'
+          register_disabled: true
     # Issue #319: the document ledger's horizon. Every run reads the feeds back this many days and
     # handles each entry that has no record, a newer stamp than its record, or a failed last
     # attempt; records older than the horizon are pruned at the end of a run. Also the reach of a
@@ -52,6 +73,19 @@ parameters:
     # an unsigned document is not reported.
     app.csaf.verify_signatures: true
     app.csaf.batch_flush_size: 50
+    # #415: words in a `no_fix_planned` remediation (or the product's name) that point to an end of
+    # support. A match leaves a hint at the matched software, never a date. Case-insensitive PCRE
+    # fragments, no delimiters. Measured 2026-12-28 over 4.683 documents: 53 of 186 `no_fix_planned`
+    # match (Festo, Phoenix Contact, ABB, Janitza, Mettler-Toledo, Frauscher, WAGO); Siemens'
+    # "Currently no fix is planned" (50) and CISA's wording (65) never do.
+    app.csaf.eol_hint_patterns:
+        - 'obsole(te|scence)'
+        - 'end[- ]of[- ]life'
+        - 'end[- ]of[- ]support'
+        - 'discontinued'
+        - 'phas(ed|ing)[- ]out'
+        - 'no (more|further) (firmware |software |security )?updates'
+        - 'next hardware generation'
     # Issue #98: how many documents a single provider may consume in one run. Red Hat changed
     # between 32 and 3.149 documents a day in the week to 2026-09-16, Schneider Electric about 15 —
     # without a cap, one provider can occupy a whole run and the others never get their turn.
@@ -69,7 +103,8 @@ parameters:
     # is a lot of transfer for information the importer cannot act on. Remove the entry to read it.
     app.csaf.skipped_directory_segments:
         - '/csaf/v2/vex/'
-    # Issue #319 (O8 a): providers the aggregator registers as Disabled instead of Enabled. Red Hat
+    # Issue #319 (O8 a): single providers any aggregator registers as Disabled instead of Enabled
+    # (whole aggregators: `register_disabled` above). Red Hat
     # changes up to 3.149 documents a day, almost all pure rebuilds that still cost a download each,
     # and its products are relationship products the matcher does not read (D9) — on every instance
     # checked it imported nothing while taking the whole run budget. An operator with Red Hat

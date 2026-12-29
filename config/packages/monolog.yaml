@@ -6,6 +6,7 @@ monolog:
     channels: # To see all channels, run bin/console debug:autowiring logger
         - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
         - messenger_idle # #312: the worker's once-a-second LISTEN/NOTIFY idle line (config/services.yaml)
+        - export # #387: who exported which list with how many rows — kept, not buffered (prod: stderr)
 
 when@dev:
     monolog:
@@ -33,6 +34,11 @@ when@test:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
+            # #387: lets a functional test read the export record (monolog.handler.export_test).
+            export_test:
+                type: test
+                level: info
+                channels: ["export"]
 
 when@prod:
     monolog:
@@ -84,7 +90,8 @@ when@prod:
                 # `"!console"` to channels if/when CLI noise becomes a problem.
                 # `!messenger_idle` (#312): the idle worker's wake-up line, once a second, crowded
                 # the run's own records out of the 50-record buffer below.
-                channels: ["!deprecation", "!messenger_idle"]
+                # `!export` (#387): written by its own unbuffered handler below.
+                channels: ["!deprecation", "!messenger_idle", "!export"]
                 buffer_size: 50 # How many messages should be saved? Prevent memory leaks
                 # Keep buffering after an activation (#145). With Monolog's default
                 # (true) the first error switched this handler to pass-through until the
@@ -124,17 +131,25 @@ when@prod:
                 time: 600
             symfony_mailer:
                 type: symfony_mailer
-                from_email: '%env(MAILER_SENDER)%'
-                to_email: ['%env(MONOLOG_ERROR_TO)%']
-                # extra.instance names the sending stage (#144) — Q, Demo and the customer
-                # test share image, config and possibly the recipient, and `prod` is only
-                # the Symfony environment. Set by App\Monolog\InstanceProcessor, bound to
-                # this handler in config/services.yaml. Without it the placeholder is
-                # dropped by LineFormatter, not printed.
-                subject: '[OdinShield %%extra.instance%%] %%level_name%%: %%message%%'
+                # #431: sender, recipient and subject live in the prototype, which also embeds
+                # the mark (CID) that the formatter's header references. The subject carries
+                # extra.instance, the sending stage (#144) — Q, Demo and the customer test
+                # share image, config and possibly the recipient, and `prod` is only the
+                # Symfony environment. Set by App\Monolog\InstanceProcessor, bound to this
+                # handler in config/services.yaml. Without it the placeholder is dropped by
+                # LineFormatter, not printed.
+                email_prototype: App\Monolog\ErrorMailPrototype
                 level: debug
-                formatter: monolog.formatter.html
-                content_type: text/html
+                # The header of the user mails (#392) in plain PHP, without Twig (#429).
+                formatter: App\Monolog\BrandedHtmlFormatter
+            # #387: a list export leaves the application with data in it — every one is kept,
+            # outside the fingers_crossed buffer that would drop it unless an error followed.
+            export:
+                type: stream
+                path: php://stderr
+                level: info
+                formatter: monolog.formatter.json
+                channels: ["export"]
             # No deprecation handler in prod (#175): nobody reads deprecations on a stage, and a
             # stderr handler printed each one as JSON ahead of every `bin/console` output and into
             # docker logs. They surface in dev (profiler, dev.log) and in the test suite instead.

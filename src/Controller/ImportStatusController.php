@@ -37,8 +37,11 @@ final class ImportStatusController extends AbstractController
     #[Route('/import-status', name: 'app_import_status', methods: ['GET'])]
     public function __invoke(): Response
     {
+        $sources = ImportStatusProvider::splitDisabled($this->importStatusProvider->all());
+
         return $this->render('import_status/index.html.twig', [
-            'sources' => $this->importStatusProvider->all(),
+            'sources' => $sources['active'],
+            'disabled_sources' => $sources['disabled'],
             'recent_days' => DocumentLedger::RECENT_DAYS,
         ]);
     }

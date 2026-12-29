@@ -111,6 +111,12 @@ vulnerability:
     severity_override_reason:
         required: 'Der Schweregrad weicht vom Wert der Quelle ab. Bitte begründen Sie die abweichende Einstufung.'
         too_long: 'Die Begründung darf maximal 2000 Zeichen lang sein.'
+    occurrence:
+        status_until:
+            required_accepted: 'Eine Risikoakzeptanz braucht ein Datum, bis zu dem sie gilt.'
+            required_deferred: 'Eine Zurückstellung braucht ein Datum, bis zu dem sie gilt.'
+        status_reason:
+            required: 'Eine Risikoakzeptanz braucht eine Begründung.'
 
 user_group:
     name:

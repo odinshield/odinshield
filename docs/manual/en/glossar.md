@@ -55,7 +55,7 @@ A number (1-480) that describes how urgent a remediation really is. It combines 
 
 ### End of security updates
 
-The last day you receive security updates for a software version: without a contract, the end of the vendor's regular support; with purchased extended support (e.g. Microsoft ESU, Red Hat ELS), its end. The end of sale is something else – a product can be long out of the catalogue and still receive updates. OdinShield warns you 90 days ahead on the dashboard. Older versions called the field "End of Life" (EOL).
+The last day you receive security updates for a software version: without a contract, the end of the vendor's regular support; with purchased extended support (e.g. Microsoft ESU, Red Hat ELS), its end. The end of sale is something else – a product can be long out of the catalogue and still receive updates. OdinShield warns you 90 days ahead on the dashboard. Older versions called the field "End of Life" (EOL). When an advisory reports that no fix will come for a discontinued product, OdinShield shows the hint "Probably no more security updates" on the software – a suspicion without a date, see [Maintaining the inventory](inventar).
 
 ### EPSS
 

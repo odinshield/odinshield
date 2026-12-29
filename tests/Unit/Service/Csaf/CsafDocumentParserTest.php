@@ -9,10 +9,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Csaf;
 
+use App\Enum\CsafDocumentStatus;
 use App\Service\Csaf\Dto\CsafAdvisory;
+use App\Service\Csaf\Dto\CsafRemediation;
 use App\Service\Csaf\Exception\CsafParseException;
 use App\Service\Csaf\Matching\ComparableVersion;
 use App\Service\Csaf\Parser\CsafDocumentParser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CsafDocumentParserTest extends TestCase
@@ -45,7 +48,7 @@ final class CsafDocumentParserTest extends TestCase
         self::assertSame(10.0, $cv->cvssScore);
         self::assertSame(['CSAFPID-001'], $cv->knownAffectedProductIds);
         self::assertSame(['CSAFPID-002'], $cv->fixedProductIds);
-        self::assertSame(['Vendor Fix: Update to Log4j 2.17.0 or later.'], $cv->remediations);
+        self::assertSame(['Vendor Fix: Update to Log4j 2.17.0 or later.'], array_map(static fn (CsafRemediation $r) => $r->historyLine(), $cv->remediations));
         self::assertNotEmpty($cv->notes);
     }
 
@@ -88,8 +91,47 @@ final class CsafDocumentParserTest extends TestCase
                 'No Fix Available: No fix planned for this branch',
                 'Mitigation: Restrict network exposure to trusted hosts',
             ],
-            $remediations,
+            array_map(static fn (CsafRemediation $r) => $r->historyLine(), $remediations),
         );
+    }
+
+    public function testRemediationCarriesCategoryAndProductsResolvedFromGroups(): void
+    {
+        // #415: Festo and Phoenix Contact name the products of a remediation almost only by group.
+        $raw = (string) json_encode([
+            'document' => [
+                'csaf_version' => '2.0',
+                'title' => 'Demo',
+                'category' => 'csaf_security_advisory',
+                'distribution' => ['tlp' => ['label' => 'WHITE']],
+                'tracking' => [
+                    'id' => 'DEMO-2',
+                    'version' => '1',
+                    'status' => 'final',
+                    'initial_release_date' => '2026-05-01T00:00:00Z',
+                    'current_release_date' => '2026-05-01T00:00:00Z',
+                ],
+            ],
+            'product_tree' => [
+                'product_groups' => [
+                    ['group_id' => 'CSAFGID-1', 'product_ids' => ['P-1', 'P-2']],
+                ],
+            ],
+            'vulnerabilities' => [
+                [
+                    'cve' => 'CVE-2026-1235',
+                    'remediations' => [
+                        ['category' => 'no_fix_planned', 'details' => 'This product is obsolete.', 'product_ids' => ['P-3', 'P-1'], 'group_ids' => ['CSAFGID-1', 'CSAFGID-unknown']],
+                    ],
+                ],
+            ],
+        ]);
+
+        $remediation = $this->parser->parse('p', 'Demo Provider', $raw)->vulnerabilities[0]->remediations[0];
+
+        self::assertSame('no_fix_planned', $remediation->category);
+        self::assertSame(['P-3', 'P-1', 'P-2'], $remediation->productIds, 'groups resolved, duplicates once, unknown groups ignored');
+        self::assertSame('No fix planned: This product is obsolete.', $remediation->historyLine());
     }
 
     public function testFixedProductsComeOnlyFromProductStatusAndNothingIsSynthesised(): void
@@ -104,7 +146,7 @@ final class CsafDocumentParserTest extends TestCase
 
         self::assertSame(['T053846'], $cv->knownAffectedProductIds);
         self::assertSame(['T053846-fixed'], $cv->fixedProductIds, 'this fixture lists the fixed product explicitly');
-        self::assertSame(['Vendor Fix: Update to 26.1.8.'], $cv->remediations, 'only what the document states');
+        self::assertSame(['Vendor Fix: Update to 26.1.8.'], array_map(static fn (CsafRemediation $r) => $r->historyLine(), $cv->remediations), 'only what the document states');
 
         // The range node has no CPE, but its fixed sibling has: the identity (not the version)
         // is borrowed, so both nodes are `opnsense`/`opnsense` rather than "Open Source"/"OPNsense".
@@ -160,13 +202,57 @@ final class CsafDocumentParserTest extends TestCase
         self::assertSame('opnsense', $advisory->productsById['R']->productToken);
     }
 
-    public function testSkipsInterimDocumentsWithCodedException(): void
+    /**
+     * #443: the parser reads the status and does not decide — `interim` is published and parsed
+     * like `final`; the runner skips drafts.
+     */
+    public function testReadsInterimStatusInsteadOfSkipping(): void
     {
         $raw = (string) file_get_contents(__DIR__.'/../../../fixtures/csaf/interim_example.json');
 
+        $advisory = $this->parser->parse('bsi_wid', 'BSI WID', $raw);
+
+        self::assertSame(CsafDocumentStatus::Interim, $advisory->status);
+        self::assertTrue($advisory->status->isPublished());
+    }
+
+    public function testReadsDraftStatus(): void
+    {
+        $data = json_decode((string) file_get_contents(__DIR__.'/../../../fixtures/csaf/interim_example.json'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        $data['document']['tracking']['status'] = 'draft';
+
+        $advisory = $this->parser->parse('p', 'P', $data);
+
+        self::assertSame(CsafDocumentStatus::Draft, $advisory->status);
+        self::assertFalse($advisory->status->isPublished());
+    }
+
+    #[DataProvider('invalidStatuses')]
+    public function testMissingOrUnknownStatusThrows(?string $status): void
+    {
+        $data = json_decode((string) file_get_contents(__DIR__.'/../../../fixtures/csaf/interim_example.json'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        if (null === $status) {
+            unset($data['document']['tracking']['status']);
+        } else {
+            $data['document']['tracking']['status'] = $status;
+        }
+
         $this->expectException(CsafParseException::class);
-        $this->expectExceptionCode(CsafDocumentParser::SKIP_NON_FINAL);
-        $this->parser->parse('bsi_wid', 'BSI WID', $raw);
+        $this->expectExceptionMessage('tracking.status');
+        $this->parser->parse('p', 'P', $data);
+    }
+
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function invalidStatuses(): iterable
+    {
+        yield 'missing' => [null];
+        yield 'empty' => [''];
+        yield 'unknown' => ['published'];
+        yield 'wrong case' => ['Final'];
     }
 
     public function testMalformedJsonThrows(): void
@@ -275,13 +361,9 @@ final class CsafDocumentParserTest extends TestCase
      */
     public function testSiemensDocumentParsesCanonicalVersRanges(): void
     {
-        // Siemens published this document with tracking.status "interim"; the fixture keeps
-        // that verbatim. The parser skips interim documents by contract, so the test flips the
-        // status on the decoded array — product_tree and vulnerabilities are untouched.
-        $data = json_decode((string) file_get_contents(__DIR__.'/../../../fixtures/csaf/siemens_s7_1500_vers_range.json'), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertIsArray($data);
-        $data['document']['tracking']['status'] = 'final';
-        $advisory = $this->parser->parse('siemens', 'Siemens', $data);
+        // Siemens published this document with tracking.status "interim", read as published since #443.
+        $advisory = $this->parser->parse('siemens', 'Siemens', (string) file_get_contents(__DIR__.'/../../../fixtures/csaf/siemens_s7_1500_vers_range.json'));
+        self::assertSame(CsafDocumentStatus::Interim, $advisory->status);
 
         $p = $advisory->productsById['2'] ?? null;
         $open = $advisory->productsById['1'] ?? null;
@@ -335,6 +417,103 @@ final class CsafDocumentParserTest extends TestCase
         self::assertSame('SICK InspectorP61x with firmware < 5.4.0', $joined->name);
         self::assertNotNull($joined->asPlatform);
         self::assertSame(['sick_ag', 'inspectorp61x', '< 5.4.0'], [$joined->asPlatform->vendorToken, $joined->asPlatform->productToken, $joined->asPlatform->rawVersionText], 'The device carries the firmware range.');
+    }
+
+    /**
+     * #449: Phoenix Contact shape (VDE-2026-151, synthetic): PHP `external_component_of` a product
+     * that is itself "firmware installed_on router". Listed in reverse order on purpose — the
+     * outer relationship has to wait for the inner one.
+     */
+    public function testExternalComponentResolvesToThePlatformWithItsOwnRange(): void
+    {
+        $advisory = $this->parser->parse('phoenix', 'Phoenix Contact', $this->externalComponentDocument([
+            ['category' => 'external_component_of', 'product_reference' => 'PHP', 'relates_to_product_reference' => 'FW:HW', 'full_product_name' => ['product_id' => 'PHP:FW:HW', 'name' => 'PHP <8.1.34 as external component of FW <5.0.72.105 installed on TC ROUTER']],
+            ['category' => 'installed_on', 'product_reference' => 'FW', 'relates_to_product_reference' => 'HW', 'full_product_name' => ['product_id' => 'FW:HW', 'name' => 'FW <5.0.72.105 installed on TC ROUTER']],
+        ]));
+
+        $joined = $advisory->productsById['PHP:FW:HW'] ?? null;
+        self::assertNotNull($joined, 'The nested relationship resolves regardless of order.');
+        self::assertSame('PHP <8.1.34 as external component of FW <5.0.72.105 installed on TC ROUTER', $joined->name);
+        self::assertSame(['phoenix_contact', 'tc_router_firmware'], [$joined->vendorToken, $joined->productToken], 'The platform, not PHP.');
+        $affected = ComparableVersion::fromString('5.0.70');
+        $fixed = ComparableVersion::fromString('5.0.72.105');
+        self::assertNotNull($affected);
+        self::assertNotNull($fixed);
+        self::assertTrue($joined->range->intersects($affected), 'The firmware range applies …');
+        self::assertFalse($joined->range->intersects($fixed), '… not the PHP range.');
+        self::assertNotNull($joined->asPlatform);
+        self::assertSame(['phoenix_contact', 'tc_router_4002t_4g_eu'], [$joined->asPlatform->vendorToken, $joined->asPlatform->productToken], 'The router under the firmware range.');
+        self::assertFalse($joined->asPlatform->range->intersects($fixed));
+        self::assertCount(2, $joined->identities(), 'PHP itself is no identity of the vendor advisory.');
+    }
+
+    public function testRelationshipCycleIsDroppedWithoutError(): void
+    {
+        $advisory = $this->parser->parse('p', 'P', $this->externalComponentDocument([
+            ['category' => 'external_component_of', 'product_reference' => 'PHP', 'relates_to_product_reference' => 'B', 'full_product_name' => ['product_id' => 'A', 'name' => 'A']],
+            ['category' => 'external_component_of', 'product_reference' => 'PHP', 'relates_to_product_reference' => 'A', 'full_product_name' => ['product_id' => 'B', 'name' => 'B']],
+        ]));
+
+        self::assertArrayNotHasKey('A', $advisory->productsById);
+        self::assertArrayNotHasKey('B', $advisory->productsById);
+        self::assertArrayHasKey('FW', $advisory->productsById, 'The branch products stay.');
+    }
+
+    public function testNumericProductIdsResolve(): void
+    {
+        // Siemens and Schneider number their products; as array keys PHP makes them ints (#449).
+        $raw = str_replace(['"HW"', '"FW"', '"FW:HW"'], ['"1"', '"2"', '"3"'], $this->externalComponentDocument([
+            ['category' => 'installed_on', 'product_reference' => 'FW', 'relates_to_product_reference' => 'HW', 'full_product_name' => ['product_id' => 'FW:HW', 'name' => 'FW on HW']],
+        ]));
+
+        $advisory = $this->parser->parse('siemens', 'Siemens', $raw);
+
+        $joined = $advisory->productsById['3'] ?? null;
+        self::assertNotNull($joined);
+        self::assertSame('tc_router_firmware', $joined->productToken);
+    }
+
+    public function testDefaultComponentStaysUnresolved(): void
+    {
+        // #320: Red Hat's package-on-platform model.
+        $advisory = $this->parser->parse('p', 'P', $this->externalComponentDocument([
+            ['category' => 'default_component_of', 'product_reference' => 'PHP', 'relates_to_product_reference' => 'FW', 'full_product_name' => ['product_id' => 'PHP:FW', 'name' => 'PHP in FW']],
+        ]));
+
+        self::assertArrayNotHasKey('PHP:FW', $advisory->productsById);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $relationships
+     */
+    private function externalComponentDocument(array $relationships): string
+    {
+        return (string) json_encode([
+            'document' => [
+                'csaf_version' => '2.0',
+                'title' => 'PHP in router firmware',
+                'tracking' => ['id' => 'VDE-1', 'version' => '1.0.0', 'status' => 'final', 'initial_release_date' => '2026-12-02T09:00:00Z'],
+            ],
+            'product_tree' => [
+                'branches' => [
+                    ['category' => 'vendor', 'name' => 'Phoenix Contact', 'branches' => [
+                        ['category' => 'product_family', 'name' => 'Hardware', 'branches' => [
+                            ['category' => 'product_name', 'name' => 'TC ROUTER 4002T-4G EU', 'product' => ['product_id' => 'HW', 'name' => 'TC ROUTER 4002T-4G EU', 'product_identification_helper' => ['cpe' => 'cpe:2.3:h:phoenix_contact:tc_router_4002t-4g_eu:*:*:*:*:*:*:*:*']]],
+                        ]],
+                        ['category' => 'product_family', 'name' => 'Firmware', 'branches' => [
+                            ['category' => 'product_version_range', 'name' => 'vers:generic/>=0.0|<5.0.72.105', 'product' => ['product_id' => 'FW', 'name' => 'FW <5.0.72.105', 'product_identification_helper' => ['cpe' => 'cpe:2.3:o:phoenix_contact:tc_router_firmware:*:*:*:*:*:*:*:*']]],
+                        ]],
+                    ]],
+                    ['category' => 'vendor', 'name' => 'PHP Group', 'branches' => [
+                        ['category' => 'product_name', 'name' => 'PHP', 'branches' => [
+                            ['category' => 'product_version_range', 'name' => 'vers:generic/>=8.1.0|<8.1.34', 'product' => ['product_id' => 'PHP', 'name' => 'PHP <8.1.34']],
+                        ]],
+                    ]],
+                ],
+                'relationships' => $relationships,
+            ],
+            'vulnerabilities' => [['cve' => 'CVE-2026-1', 'product_status' => ['known_affected' => array_map(static fn (array $r): string => (string) $r['full_product_name']['product_id'], $relationships)]]],
+        ]);
     }
 
     public function testCvssV2IsOnlyAFallbackForV3(): void

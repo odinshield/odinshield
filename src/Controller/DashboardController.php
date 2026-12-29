@@ -12,7 +12,9 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Import\ImportStatusProvider;
 use App\Repository\AssetGroupRepository;
+use App\Repository\SoftwareEolHintRepository;
 use App\Repository\SoftwareRepository;
+use App\Repository\VulnerabilityOccurrenceRepository;
 use App\Repository\VulnerabilityRepository;
 use App\Service\UpdateCheck\UpdateChecker;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,10 +39,14 @@ class DashboardController extends AbstractController
         private readonly TranslatorInterface $translator,
         private readonly ImportStatusProvider $importStatusProvider,
         private readonly UpdateChecker $updateChecker,
-        #[Autowire('%app.bsi.eos_warn_days%')]
+        #[Autowire('%app.deadlines.eos_warn_days%')]
         private readonly int $eosWarnDays,
-        #[Autowire('%app.bsi.review_stale_days%')]
+        #[Autowire('%app.deadlines.review_stale_days%')]
         private readonly int $reviewStaleDays,
+        private readonly VulnerabilityOccurrenceRepository $occurrenceRepository,
+        #[Autowire('%app.deadlines.review_warn_days%')]
+        private readonly int $reviewWarnDays,
+        private readonly SoftwareEolHintRepository $eolHintRepository,
     ) {
     }
 
@@ -63,11 +69,16 @@ class DashboardController extends AbstractController
         $widgetScopedUser = $isGlobalSoftwareViewer ? null : $assignee;
 
         $eosApproaching = [];
+        $eolHintSoftware = [];
+        $eolHintTotal = 0;
         $reviewOverdue = [];
 
         if ($showSoftwareWidgets) {
             $eosWindow = new \DateInterval(sprintf('P%dD', $this->eosWarnDays));
             $eosApproaching = $this->softwareRepository->findEndOfSupportWithin($eosWindow, $widgetScopedUser);
+            // #415: software without a date whose advisories say "obsolete" — apart from the dated ones.
+            $eolHintTotal = $this->eolHintRepository->countSoftwareWithOpenHint($widgetScopedUser);
+            $eolHintSoftware = $eolHintTotal > 0 ? $this->softwareRepository->findWithOpenEolHint($widgetScopedUser) : [];
 
             $staleWindow = new \DateInterval(sprintf('P%dD', $this->reviewStaleDays));
             $reviewOverdue = $this->softwareRepository->findStaleReview($staleWindow, responsibleUser: $widgetScopedUser);
@@ -122,6 +133,22 @@ class DashboardController extends AbstractController
             $unassigned = [] === $unassigned ? null : $unassigned + ['total' => array_sum($unassigned)];
         }
 
+        // #386: risk acceptances and deferrals due for review (decided 2026-12-28). The ISB sees
+        // all of them, always — an empty widget is the statement "nothing runs out". Everyone
+        // else sees only vulnerabilities they are strictly responsible for, like the right-hand
+        // figure of the cards, and only when there is something to see. No status ever changes
+        // on its own: the widget is the reminder, a person extends or reopens.
+        $isIsb = $this->isGranted(User::ROLE_ISB);
+        $reviewWindow = new \DateInterval(sprintf('P%dD', $this->reviewWarnDays));
+        $reviewDue = [];
+        $reviewDueTotal = 0;
+        if ($isIsb || null !== $assignee) {
+            $reviewScope = $isIsb ? null : $assignee;
+            $reviewDueTotal = $this->occurrenceRepository->countStatusUntilDue($reviewWindow, $reviewScope);
+            $reviewDue = $reviewDueTotal > 0 ? $this->occurrenceRepository->findStatusUntilDue($reviewWindow, $reviewScope) : [];
+        }
+        $showReviewWidget = $isIsb || $reviewDueTotal > 0;
+
         $currentYear = (int) date('Y');
         $previousYear = $currentYear - 1;
 
@@ -130,16 +157,25 @@ class DashboardController extends AbstractController
             'available_update' => $availableUpdate,
             'show_import_status_link' => $this->isGranted(User::ROLE_ADMIN),
             'eos_approaching_software' => $eosApproaching,
+            'eol_hint_software' => $eolHintSoftware,
+            'eol_hint_total' => $eolHintTotal,
             'review_overdue_software' => $reviewOverdue,
             'show_software_widgets' => $showSoftwareWidgets,
             'eos_warn_days' => $this->eosWarnDays,
             'review_stale_days' => $this->reviewStaleDays,
+            'show_review_widget' => $showReviewWidget,
+            'review_due' => $reviewDue,
+            'review_due_total' => $reviewDueTotal,
+            'review_warn_days' => $this->reviewWarnDays,
+            'today' => new \DateTimeImmutable('today'),
             'open_total' => $this->vulnerabilityRepository->countInActiveStatuses(),
             'open_mine' => null !== $assignee ? $this->vulnerabilityRepository->countInActiveStatuses($assignee) : 0,
             'critical_total' => $this->vulnerabilityRepository->countHighSeverityInActiveStatuses(),
             'critical_mine' => null !== $assignee ? $this->vulnerabilityRepository->countHighSeverityInActiveStatuses($assignee) : 0,
             'in_progress_total' => $this->vulnerabilityRepository->countInProgress(),
             'in_progress_mine' => null !== $assignee ? $this->vulnerabilityRepository->countInProgress($assignee) : 0,
+            'overdue_total' => $this->vulnerabilityRepository->countOverdue(),
+            'overdue_mine' => null !== $assignee ? $this->vulnerabilityRepository->countOverdue($assignee) : 0,
             'unassigned' => $unassigned,
             'monthly_chart' => $this->buildMonthlyChart($previousYear, $currentYear),
             'monthly_chart_current_year' => $currentYear,

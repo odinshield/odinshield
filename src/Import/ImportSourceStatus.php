@@ -36,6 +36,10 @@ final readonly class ImportSourceStatus
      *                                          for the enricher, which has no documents
      * @param bool     $readsNothing            enabled, the feeds listed recent entries, nothing was
      *                                          handled — the health rule of #319
+     * @param string|null $origin               #414: which list registered a CSAF provider (`bsi`,
+     *                                          `certvde`, `manual`), null when unknown or not CSAF
+     * @param string|null $originName           display name of that list ("CERT@VDE"), null for
+     *                                          `manual` and unknown sources
      */
     public function __construct(
         public string $sourceType,
@@ -50,6 +54,8 @@ final readonly class ImportSourceStatus
         public ?int $advisoriesImportedTotal,
         public ?ImportLedgerFigures $ledger = null,
         public bool $readsNothing = false,
+        public ?string $origin = null,
+        public ?string $originName = null,
     ) {
     }
 }

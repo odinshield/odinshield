@@ -19,134 +19,67 @@
 </div>
 {% endblock %}
 
+{% macro table_head(recent_days) %}
+    <thead>
+        <tr>
+            <th>{{ 'import_status.source'|trans }}</th>
+            <th>{{ 'import_status.status'|trans }}</th>
+            <th>{{ 'import_status.last_fetch'|trans }}</th>
+            <th>{{ 'import_status.last_success'|trans }}</th>
+            <th>{{ 'import_status.imported_total'|trans }}</th>
+            <th>{{ 'import_status.documents'|trans({'%days%': recent_days}) }}</th>
+            <th>{{ 'import_status.last_error'|trans }}</th>
+        </tr>
+    </thead>
+{% endmacro %}
+
 {% block body %}
+{% set disabled_count = disabled_sources|reduce((carry, group) => carry + group|length, 0) %}
 <div class="card">
     <div class="table-responsive import-status-scroll">
         <table class="table card-table table-vcenter">
-            <thead>
-                <tr>
-                    <th>{{ 'import_status.source'|trans }}</th>
-                    <th>{{ 'import_status.status'|trans }}</th>
-                    <th>{{ 'import_status.last_fetch'|trans }}</th>
-                    <th>{{ 'import_status.last_success'|trans }}</th>
-                    <th>{{ 'import_status.imported_total'|trans }}</th>
-                    <th>{{ 'import_status.documents'|trans({'%days%': recent_days}) }}</th>
-                    <th>{{ 'import_status.last_error'|trans }}</th>
-                </tr>
-            </thead>
+            {{ _self.table_head(recent_days) }}
             <tbody>
-                {% if sources|filter(source => source.sourceType == 'csaf') is empty %}
+                {% if sources|filter(source => source.sourceType == 'csaf') is empty and disabled_count == 0 %}
                     <tr>
                         <td colspan="7" class="text-secondary">{{ 'import_status.no_csaf_source'|trans }}</td>
                     </tr>
                 {% endif %}
                 {% for source in sources %}
-                    <tr>
-                        <td>
-                            <div>{{ source.displayName }}</div>
-                            <div class="text-muted small">
-                                {{ ('import_status.source_type.' ~ source.sourceType)|trans }} · {{ source.key }}
-                            </div>
-                        </td>
-                        <td>
-                            <span class="badge bg-{{ source.status.color() }}-lt">{{ ('csaf_provider_status.' ~ source.status.value)|trans }}</span>
-                            {% if source.readsNothing %}
-                                {# #319: runs succeed, the feeds list documents, nothing is read — the shape of #313. #}
-                                <span class="badge bg-danger-lt">{{ 'import_status.reads_nothing'|trans }}</span>
-                                <div class="text-danger small">{{ 'import_status.reads_nothing_hint'|trans({'%count%': source.ledger.recentFeedEntries, '%days%': recent_days}) }}</div>
-                            {% endif %}
-                            {% if source.consecutiveFailures > 0 %}
-                                <div class="text-muted small">{{ 'import_status.consecutive_failures'|trans({'%count%': source.consecutiveFailures}) }}</div>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if source.lastFetchedAt %}
-                                {{ source.lastFetchedAt|format_datetime(dateFormat='short', timeFormat='short') }}
-                            {% else %}
-                                <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if source.lastSuccessAt %}
-                                {{ source.lastSuccessAt|format_datetime(dateFormat='short', timeFormat='short') }}
-                            {% else %}
-                                <span class="text-muted">{{ 'import_status.never_ran'|trans }}</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if source.advisoriesImportedTotal is not null %}
-                                {{ source.advisoriesImportedTotal|format_number }}
-                            {% else %}
-                                <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if source.ledger %}
-                                {% set ledger = source.ledger %}
-                                <div>{{ 'import_status.documents_handled'|trans({'%handled%': ledger.handledRecently|format_number, '%processed%': ledger.processedRecently|format_number}) }}</div>
-                                {% if ledger.recentFeedEntries is not null %}
-                                    <div class="text-muted small">{{ 'import_status.documents_listed'|trans({'%count%': ledger.recentFeedEntries}) }}</div>
-                                {% endif %}
-                                {% if ledger.noAffectedRecently > 0 %}
-                                    <div class="{{ ledger.mostlyNoAffected ? 'text-warning' : 'text-muted' }} small">{{ 'import_status.documents_no_affected'|trans({'%count%': ledger.noAffectedRecently}) }}</div>
-                                {% endif %}
-                                {% if ledger.pending %}
-                                    <div class="text-muted small">{{ 'import_status.documents_pending'|trans({'%count%': ledger.pending}) }}</div>
-                                {% endif %}
-                                {% if ledger.unsettled > 0 %}
-                                    <div class="text-danger small">{{ 'import_status.documents_unsettled'|trans({'%count%': ledger.unsettled}) }}</div>
-                                {% endif %}
-                                {% if ledger.hashMismatches > 0 %}
-                                    <div class="text-danger small">{{ 'import_status.documents_hash_mismatch'|trans({'%count%': ledger.hashMismatches}) }}</div>
-                                {% endif %}
-                                {% if ledger.signatureFailures > 0 %}
-                                    <div class="text-danger small">{{ 'import_status.documents_signature_invalid'|trans({'%count%': ledger.signatureFailures}) }}</div>
-                                {% endif %}
-                                {% if ledger.failing > 0 %}
-                                    <div class="text-warning small">{{ 'import_status.documents_failing'|trans({'%count%': ledger.failing}) }}</div>
-                                {% endif %}
-                                {% if ledger.givenUp > 0 %}
-                                    <details class="text-danger small">
-                                        <summary>{{ 'import_status.documents_given_up'|trans({'%count%': ledger.givenUp}) }}</summary>
-                                        <ul class="list-unstyled mb-0">
-                                            {% for document in ledger.givenUpDocuments %}
-                                                <li class="text-break">
-                                                    {{ document.url }}
-                                                    {% if document.lastError %}<span class="text-muted">— {{ document.lastError }}</span>{% endif %}
-                                                </li>
-                                            {% endfor %}
-                                        </ul>
-                                    </details>
-                                {% endif %}
-                            {% else %}
-                                <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if source.lastErrorMessage %}
-                                <details class="import-error text-danger">
-                                    <summary>
-                                        {# Tabler "chevron-right" #}
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
-                                             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                             stroke-linejoin="round" class="icon import-error-chevron" aria-hidden="true">
-                                            <path d="M9 6l6 6l-6 6"/>
-                                        </svg>
-                                        <span class="import-error-text">{{ source.lastErrorMessage }}</span>
-                                    </summary>
-                                </details>
-                                {% if source.lastErrorAt %}
-                                    <div class="text-muted small">{{ source.lastErrorAt|format_datetime(dateFormat='short', timeFormat='short') }}</div>
-                                {% endif %}
-                            {% else %}
-                                <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
-                    </tr>
+                    {{ include('import_status/_source_row.html.twig') }}
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% if disabled_count > 0 %}
+        {# #414: CERT@VDE alone registers 42 sources switched off; they would bury the running ones. #}
+        <details class="card-body border-top import-status-disabled">
+            <summary class="text-secondary">{{ 'import_status.disabled_sources'|trans({'%count%': disabled_count}) }}</summary>
+            <p class="text-secondary small mt-2 mb-0">{{ 'import_status.disabled_hint'|trans }}</p>
+            {% for origin, group in disabled_sources %}
+                <h3 class="h4 mt-3">
+                    {% if origin == 'manual' %}
+                        {{ 'import_status.origin_manual'|trans }}
+                    {% elseif group|first.originName %}
+                        {{ 'import_status.origin'|trans({'%name%': group|first.originName}) }}
+                    {% else %}
+                        {{ 'import_status.origin_unknown'|trans }}
+                    {% endif %}
+                    <span class="text-secondary">({{ group|length }})</span>
+                </h3>
+                <div class="table-responsive import-status-scroll">
+                    <table class="table table-vcenter mb-0">
+                        {{ _self.table_head(recent_days) }}
+                        <tbody>
+                            {% for source in group %}
+                                {{ include('import_status/_source_row.html.twig', {show_origin: false}) }}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endfor %}
+        </details>
+    {% endif %}
     <div class="card-footer text-secondary small">{{ 'import_status.read_only_hint'|trans }}</div>
 </div>
 {% endblock %}

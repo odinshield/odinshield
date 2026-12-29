@@ -30,6 +30,10 @@ final class ComparableVersionTest extends TestCase
         yield 'dash suffix' => ['2026.1.0-rc1', '2026.1.0'];
         yield 'date version (#353)' => ['2026-10-19', '2026.10.19'];
         yield 'year with a dash suffix is no date' => ['2026-1', '2026'];
+        yield 'firmware prefix (#444)' => ['FW11', '11'];
+        yield 'firmware prefix with a space (#444)' => ['fw 08', '8'];
+        yield 'build number (#444)' => ['04.07.01 (70)', '4.7.1'];
+        yield 'other letter starts stay unreadable (#444)' => ['MR10', null];
         yield 'no numeric start' => ['latest', null];
         yield 'numeric not at the start' => ['Build 2026-A', null];
         yield 'empty' => ['', null];

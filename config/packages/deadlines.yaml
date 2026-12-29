@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Periods in days that drive due dates and dashboard widgets. Each one can be set per installation
+# by an env var (compose.deploy.yaml, .env.deploy.example); unset or empty = the *_default here.
+# The processors read right to left: `default` first, so an env var that is set but EMPTY falls
+# back to the parameter, and only then is the result cast (EmptyEnvVarFallbackTest).
+
+parameters:
+    # Days before end-of-support where software starts appearing in the warning widget.
+    app.deadlines.eos_warn_days_default: 90
+    app.deadlines.eos_warn_days: '%env(int:default:app.deadlines.eos_warn_days_default:DEADLINE_EOS_WARN_DAYS)%'
+
+    # Days after which manually-updated software with no review is considered stale.
+    app.deadlines.review_stale_days_default: 30
+    app.deadlines.review_stale_days: '%env(int:default:app.deadlines.review_stale_days_default:DEADLINE_REVIEW_STALE_DAYS)%'
+
+    # Remediation deadline per effective-risk band (#385): a new vulnerability without a due date
+    # gets discoveredAt + these days of its band. A set due date is never changed afterwards.
+    app.deadlines.remediation_critical_days_default: 7
+    app.deadlines.remediation_high_days_default: 30
+    app.deadlines.remediation_medium_days_default: 90
+    app.deadlines.remediation_low_days_default: 180
+    app.deadlines.remediation_critical_days: '%env(int:default:app.deadlines.remediation_critical_days_default:DEADLINE_REMEDIATION_CRITICAL_DAYS)%'
+    app.deadlines.remediation_high_days: '%env(int:default:app.deadlines.remediation_high_days_default:DEADLINE_REMEDIATION_HIGH_DAYS)%'
+    app.deadlines.remediation_medium_days: '%env(int:default:app.deadlines.remediation_medium_days_default:DEADLINE_REMEDIATION_MEDIUM_DAYS)%'
+    app.deadlines.remediation_low_days: '%env(int:default:app.deadlines.remediation_low_days_default:DEADLINE_REMEDIATION_LOW_DAYS)%'
+    # Dashboard (#386): risk acceptances and deferrals whose date falls within this many days, or
+    # has passed, are listed for review.
+    app.deadlines.review_warn_days_default: 30
+    app.deadlines.review_warn_days: '%env(int:default:app.deadlines.review_warn_days_default:DEADLINE_REVIEW_WARN_DAYS)%'
+
+    app.deadlines.remediation_days:
+        critical: '%app.deadlines.remediation_critical_days%'
+        high: '%app.deadlines.remediation_high_days%'
+        medium: '%app.deadlines.remediation_medium_days%'
+        low: '%app.deadlines.remediation_low_days%'

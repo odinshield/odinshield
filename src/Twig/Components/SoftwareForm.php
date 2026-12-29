@@ -11,6 +11,7 @@ namespace App\Twig\Components;
 
 use App\Entity\Software;
 use App\Form\SoftwareType;
+use App\Repository\SoftwareEolHintRepository;
 use App\Security\Voter\SoftwareVoter;
 use App\Service\OptimisticLockConflictResolver;
 use Doctrine\ORM\EntityManagerInterface;
@@ -90,7 +91,7 @@ final class SoftwareForm extends AbstractController
     }
 
     #[LiveAction]
-    public function save(EntityManagerInterface $em, OptimisticLockConflictResolver $conflictResolver): ?Response
+    public function save(EntityManagerInterface $em, OptimisticLockConflictResolver $conflictResolver, SoftwareEolHintRepository $eolHints): ?Response
     {
         if ($this->isNew) {
             $this->denyAccessUnlessGranted(SoftwareVoter::CREATE);
@@ -121,6 +122,17 @@ final class SoftwareForm extends AbstractController
             $this->resetForm();
 
             return null;
+        }
+
+        // #415: a date set by hand answers the open "possibly no more security updates" hints.
+        if (!$this->isNew && null !== $software->getEolDate()) {
+            $open = $eolHints->findOpenFor($software);
+            foreach ($open as $hint) {
+                $hint->confirm();
+            }
+            if ([] !== $open) {
+                $em->flush();
+            }
         }
 
         $this->addFlash('success', $this->isNew ? 'software.created' : 'software.updated');

@@ -139,6 +139,20 @@ Antworten auf Fragen, die in der täglichen Arbeit mit OdinShield immer wieder a
     </div>
 </details>
 
+<details id="csaf-quellen">
+    <summary>Woher kommen die CSAF-Quellen, und warum sind die CERT@VDE-Hersteller deaktiviert?</summary>
+    <div>
+        <p>OdinShield liest bei jedem Importlauf zwei Verzeichnisse von CSAF-Anbietern und trägt neue Anbieter selbst als Quelle ein. Unter <strong>Systemverwaltung → Importstatus</strong> (nur Administrator) steht bei jeder Quelle unter Name und Schlüssel, woher sie stammt.</p>
+        <ul>
+            <li><strong>Herkunft: BSI</strong> – Die vom BSI gelisteten Anbieter, etwa Siemens, Schneider Electric, ABB und SICK, dazu der Warn- und Informationsdienst des BSI selbst. Sie sind sofort aktiv – bis auf Red Hat, das ebenfalls deaktiviert eingetragen wird.</li>
+            <li><strong>Herkunft: CERT@VDE</strong> – Rund 40 Hersteller aus der Automatisierungstechnik, etwa Phoenix Contact, WAGO, Beckhoff, Festo, Pilz und CODESYS. Sie werden <strong>deaktiviert</strong> eingetragen, denn eine Installation braucht meist nur wenige davon.</li>
+            <li><strong>Herkunft: von Hand eingetragen</strong> – Quellen, die Ihre Systemverwaltung mit <code>odinshield:csaf:provider-add</code> angelegt hat.</li>
+        </ul>
+        <p>Deaktivierte Quellen zeigt der Importstatus zugeklappt unter den aktiven, hinter <strong>… deaktivierte Quellen anzeigen</strong>.</p>
+        <p>Stehen Produkte eines CERT@VDE-Herstellers in Ihrem Inventar, bitten Sie Ihre Systemverwaltung, diese Quelle einzuschalten: <code>odinshield:csaf:provider-toggle enable &lt;Schlüssel&gt;</code>. Der erste Lauf dieser Quelle holt die Meldungen der letzten 90 Tage nach.</p>
+    </div>
+</details>
+
 ## Allgemeines
 
 <details id="rechtliches">

@@ -9,8 +9,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Monolog;
 
+use App\Monolog\BrandedHtmlFormatter;
+use App\Monolog\ErrorMailPrototype;
 use App\Monolog\InstanceProcessor;
-use Monolog\Formatter\HtmlFormatter;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
@@ -72,8 +73,9 @@ final class InstanceProcessorTest extends TestCase
                 $this->sent = $message;
             }
         };
-        $handler = new MailerHandler($mailer, (new Email())->subject($this->prodSubject()));
-        $handler->setFormatter(new HtmlFormatter());
+        $projectDir = \dirname(__DIR__, 3);
+        $handler = new MailerHandler($mailer, new ErrorMailPrototype('noreply@example.org', 'ops@example.org', $projectDir));
+        $handler->setFormatter(new BrandedHtmlFormatter($projectDir));
         $handler->pushProcessor(new InstanceProcessor('https://q.example.org'));
 
         $handler->handleBatch([
@@ -105,16 +107,6 @@ final class InstanceProcessorTest extends TestCase
         $definition = \is_array($services) ? ($services['when@prod']['services'][InstanceProcessor::class] ?? null) : null;
         self::assertIsArray($definition, 'config/services.yaml must register the processor under when@prod.');
         self::assertSame([['name' => 'monolog.processor', 'handler' => 'symfony_mailer']], $definition['tags'] ?? null);
-    }
-
-    private function prodSubject(): string
-    {
-        $config = Yaml::parseFile(\dirname(__DIR__, 3).'/config/packages/monolog.yaml');
-        $subject = \is_array($config) ? ($config['when@prod']['monolog']['handlers']['symfony_mailer']['subject'] ?? null) : null;
-        self::assertIsString($subject, 'config/packages/monolog.yaml must define the prod mail subject.');
-
-        // `%%` escapes a literal `%` from the container's parameter resolution.
-        return str_replace('%%', '%', $subject);
     }
 
     private function record(Level $level, string $message): LogRecord

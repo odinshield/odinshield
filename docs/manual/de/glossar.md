@@ -55,7 +55,7 @@ Eine Zahl (1-480), die beschreibt, wie dringend eine Behebung wirklich ist. Es k
 
 ### Ende der Sicherheitsupdates
 
-Der letzte Tag, an dem Sie für eine Software-Version Sicherheitsupdates erhalten: ohne Vertrag das Ende des regulären Herstellersupports, mit gekauftem erweitertem Support (z. B. Microsoft ESU, Red Hat ELS) dessen Ende. Das Ende des Verkaufs ist etwas anderes – ein Produkt kann längst nicht mehr bestellbar sein und trotzdem Updates bekommen. OdinShield warnt 90 Tage vorher im Dashboard. Ältere Versionen nannten das Feld „End of Life“ (EOL).
+Der letzte Tag, an dem Sie für eine Software-Version Sicherheitsupdates erhalten: ohne Vertrag das Ende des regulären Herstellersupports, mit gekauftem erweitertem Support (z. B. Microsoft ESU, Red Hat ELS) dessen Ende. Das Ende des Verkaufs ist etwas anderes – ein Produkt kann längst nicht mehr bestellbar sein und trotzdem Updates bekommen. OdinShield warnt 90 Tage vorher im Dashboard. Ältere Versionen nannten das Feld „End of Life“ (EOL). Meldet ein Advisory, dass für ein abgekündigtes Produkt kein Fix mehr kommt, zeigt OdinShield an der Software den Hinweis „Vermutlich keine Sicherheitsupdates mehr“ – ein Verdacht ohne Datum, siehe [Inventar pflegen](inventar).
 
 ### EPSS
 

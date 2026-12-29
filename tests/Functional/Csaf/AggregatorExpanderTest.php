@@ -65,6 +65,36 @@ final class AggregatorExpanderTest extends KernelTestCase
         self::assertSame(CsafProviderStatus::Enabled, $this->providerStatus('security_access_redhat_com'));
     }
 
+    /**
+     * #414: CERT@VDE's 42 OT sources start switched off; every row remembers its list.
+     */
+    public function testRegisterDisabledAggregatorRegistersEveryProviderDisabledWithItsSource(): void
+    {
+        self::assertSame(2, $this->expander()->expand('https://aggregator.test/aggregator.json', 'certvde', true));
+
+        foreach (['security_access_redhat_com', 'cert_portal_siemens_com'] as $key) {
+            self::assertSame(CsafProviderStatus::Disabled, $this->providerStatus($key));
+            self::assertSame('certvde', $this->provider($key)->getSource());
+        }
+    }
+
+    public function testExistingRowsLearnTheirSourceButKeepEverythingElse(): void
+    {
+        $siemens = (new CsafProviderState('siemens', 'Siemens (hand)', self::SIEMENS_METADATA))->setStatus(CsafProviderStatus::Disabled);
+        $manual = (new CsafProviderState('redhat', 'Red Hat (hand)', self::REDHAT_METADATA))->setSource('manual');
+        $this->em->persist($siemens);
+        $this->em->persist($manual);
+        $this->em->flush();
+
+        self::assertSame(0, $this->expander()->expand('https://aggregator.test/aggregator.json', 'bsi'));
+
+        $siemens = $this->provider('siemens');
+        self::assertSame('bsi', $siemens->getSource(), 'A row from before #414 learns its source.');
+        self::assertSame(CsafProviderStatus::Disabled, $siemens->getStatus());
+        self::assertSame('Siemens (hand)', $siemens->getDisplayName());
+        self::assertSame('manual', $this->provider('redhat')->getSource(), 'A known source is kept.');
+    }
+
     public function testTheContainerWiresRedHatAsDisabled(): void
     {
         /** @var list<string> $keys */
@@ -87,10 +117,15 @@ final class AggregatorExpanderTest extends KernelTestCase
 
     private function providerStatus(string $key): CsafProviderStatus
     {
+        return $this->provider($key)->getStatus();
+    }
+
+    private function provider(string $key): CsafProviderState
+    {
         $this->em->clear();
         $state = $this->em->find(CsafProviderState::class, $key);
         self::assertInstanceOf(CsafProviderState::class, $state);
 
-        return $state->getStatus();
+        return $state;
     }
 }

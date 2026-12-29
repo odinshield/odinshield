@@ -16,6 +16,7 @@ use App\Enum\CsafProviderStatus;
 use App\Repository\CsafDocumentRecordRepository;
 use App\Repository\CsafProviderStateRepository;
 use App\Repository\ExploitationEnrichmentStateRepository;
+use App\Service\Csaf\CsafSourceCatalog;
 use App\Service\Csaf\Ledger\DocumentLedger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -45,6 +46,7 @@ final readonly class ImportStatusProvider
         private CsafDocumentRecordRepository $documentRecordRepository,
         #[Autowire('%app.csaf.max_document_attempts%')]
         private int $maxDocumentAttempts,
+        private CsafSourceCatalog $sources,
     ) {
     }
 
@@ -66,6 +68,29 @@ final readonly class ImportStatusProvider
         $rows[] = $this->fromExploitation($this->exploitationStateRepository->findState());
 
         return $rows;
+    }
+
+    /**
+     * #414: switched-off sources apart, grouped by the list that registered them — CERT@VDE alone
+     * registers 42 of them disabled, which would bury the sources that run.
+     *
+     * @param list<ImportSourceStatus> $rows
+     *
+     * @return array{active: list<ImportSourceStatus>, disabled: array<string, list<ImportSourceStatus>>} disabled keyed by origin ('' = unknown)
+     */
+    public static function splitDisabled(array $rows): array
+    {
+        $active = [];
+        $disabled = [];
+        foreach ($rows as $row) {
+            if (CsafProviderStatus::Disabled === $row->status) {
+                $disabled[$row->origin ?? ''][] = $row;
+            } else {
+                $active[] = $row;
+            }
+        }
+
+        return ['active' => $active, 'disabled' => $disabled];
     }
 
     /**
@@ -142,6 +167,8 @@ final readonly class ImportStatusProvider
             advisoriesImportedTotal: $state->getAdvisoriesImportedTotal(),
             ledger: $ledger,
             readsNothing: CsafProviderStatus::Enabled === $state->getStatus() && $ledger->readsNothing(),
+            origin: $state->getSource(),
+            originName: $this->sources->name($state->getSource()),
         );
     }
 

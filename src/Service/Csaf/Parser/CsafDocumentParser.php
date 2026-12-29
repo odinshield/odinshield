@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace App\Service\Csaf\Parser;
 
+use App\Enum\CsafDocumentStatus;
 use App\Service\Csaf\Dto\CsafAdvisory;
 use App\Service\Csaf\Dto\CsafProduct;
+use App\Service\Csaf\Dto\CsafRemediation;
 use App\Service\Csaf\Dto\CsafVulnerability;
 use App\Service\Csaf\Exception\CsafParseException;
 use App\Service\Csaf\Matching\CpeTokenParser;
@@ -20,13 +22,11 @@ use App\Service\Csaf\Matching\VersionRange;
 /**
  * Parses a CSAF 2.0/2.1 JSON document into a flat DTO graph.
  *
- * Documents whose tracking.status is not 'final' raise CsafParseException with
- * code 1 — the runner uses that to skip rather than fail.
+ * It reads and does not decide: `tracking.status` travels on the DTO and the runner skips drafts
+ * (#443 — skipping in here dropped `interim` documents unseen).
  */
 final class CsafDocumentParser
 {
-    public const int SKIP_NON_FINAL = 1;
-
     /**
      * 2.1 is accepted although OASIS has it only as Committee Specification (`cs01`) and BSI
      * TR-03191 §3 binds vendors to OASIS Standard versions (#357): rejecting it would drop an
@@ -35,8 +35,8 @@ final class CsafDocumentParser
      */
     private const array SUPPORTED_VERSIONS = ['2.0', '2.1'];
 
-    /** Relationship categories whose joined product is matched (#352). */
-    private const array RESOLVED_RELATIONSHIPS = ['installed_on', 'installed_with'];
+    /** Relationship categories whose joined product is matched (#352, #449). */
+    private const array RESOLVED_RELATIONSHIPS = ['installed_on', 'installed_with', 'external_component_of'];
 
     public function __construct(
         private readonly CpeTokenParser $cpeTokenParser = new CpeTokenParser(),
@@ -61,10 +61,11 @@ final class CsafDocumentParser
         }
 
         $tracking = $document['tracking'] ?? [];
-        $status = (string) ($tracking['status'] ?? '');
-        if ('final' !== $status) {
-            throw new CsafParseException(\sprintf('CSAF document status "%s" is not final.', $status), self::SKIP_NON_FINAL);
-        }
+        // #443: read, not decided — the runner skips drafts. A missing or unknown status is a
+        // schema violation like a missing tracking.id.
+        $rawStatus = (string) ($tracking['status'] ?? '');
+        $status = CsafDocumentStatus::tryFrom($rawStatus)
+            ?? throw new CsafParseException(\sprintf('CSAF document has no valid tracking.status ("%s").', $rawStatus));
 
         $docId = (string) ($tracking['id'] ?? '');
         $version = (string) ($tracking['version'] ?? '');
@@ -87,7 +88,7 @@ final class CsafDocumentParser
         $documentNotes = $this->extractDocumentNotes($document['notes'] ?? []);
 
         $productsById = $this->flattenProductTree($data['product_tree'] ?? []);
-        $vulnerabilities = $this->parseVulnerabilities($data['vulnerabilities'] ?? []);
+        $vulnerabilities = $this->parseVulnerabilities($data['vulnerabilities'] ?? [], $this->productGroups($data['product_tree'] ?? []));
 
         return new CsafAdvisory(
             providerKey: $providerKey,
@@ -103,6 +104,7 @@ final class CsafDocumentParser
             aggregateSeverityLabel: $aggregateSeverityLabel,
             documentNotes: $documentNotes,
             lastContentChangeAt: $lastContentChangeAt,
+            status: $status,
         );
     }
 
@@ -265,11 +267,22 @@ final class CsafDocumentParser
      * advisories named their affected products *only* that way, and the import found nothing in
      * them. D9 had excluded relationships for Red Hat's package-on-platform model alone.
      *
-     * The joined product takes the component's identity and range (the firmware with `< 5.4.0`)
-     * plus, as a second identity, the platform with that same range (the device, whose inventory
-     * version is its firmware). Only the categories that mean "this software runs on that
-     * product"; Red Hat's `default_component_of` stays unresolved — its package versions do not
-     * compare with a platform inventory (#320).
+     * `installed_on` / `installed_with`: the joined product takes the component's identity and
+     * range (the firmware with `< 5.4.0`) plus, as a second identity, the platform with that same
+     * range (the device, whose inventory version is its firmware).
+     *
+     * `external_component_of` (#449): a third-party part inside the platform — PHP or OpenSSL in a
+     * router's firmware. What the inventory holds and the vendor fixes is the platform, so the
+     * joined product *is* the platform: its identities and its own range (`FW < 5.0.72.105`), not
+     * the component's (`PHP < 8.1.34`). The component gets no identity of its own: a vendor's
+     * router advisory does not speak about a PHP someone runs elsewhere — that has its own
+     * advisories. CERT@VDE 2026-12-28: 7 of 586 documents named their affected products only so.
+     *
+     * Relationships nest: Phoenix Contact joins PHP `external_component_of` a product that is
+     * itself "FW installed_on TC ROUTER". A relationship whose reference another relationship
+     * still has to produce waits for it, in further passes until nothing new appears; what is left
+     * (a cycle) is dropped. Red Hat's `default_component_of` and `optional_component_of` stay
+     * unresolved — package versions do not compare with a platform inventory (#320).
      *
      * @param array<int, array<string, mixed>>|mixed $relationships
      * @param array<string, CsafProduct>             $out
@@ -279,38 +292,96 @@ final class CsafDocumentParser
         if (!\is_array($relationships)) {
             return;
         }
+
+        $pending = [];
         foreach ($relationships as $relationship) {
             if (!\is_array($relationship) || !\in_array($relationship['category'] ?? null, self::RESOLVED_RELATIONSHIPS, true)) {
                 continue;
             }
             $joined = $relationship['full_product_name'] ?? null;
             $id = \is_array($joined) ? (string) ($joined['product_id'] ?? '') : '';
-            $component = $out[(string) ($relationship['product_reference'] ?? '')] ?? null;
-            if ('' === $id || isset($out[$id]) || null === $component) {
-                continue;
+            // The first relationship producing an id wins, as before #449.
+            if ('' !== $id && !isset($out[$id]) && !isset($pending[$id])) {
+                $pending[$id] = [
+                    'category' => (string) $relationship['category'],
+                    'name' => (string) ($joined['name'] ?? $id),
+                    'component' => (string) ($relationship['product_reference'] ?? ''),
+                    'platform' => (string) ($relationship['relates_to_product_reference'] ?? ''),
+                ];
             }
-            $name = (string) ($joined['name'] ?? $id);
-            $platform = $out[(string) ($relationship['relates_to_product_reference'] ?? '')] ?? null;
+        }
 
-            $out[$id] = new CsafProduct(
+        do {
+            $progress = false;
+            foreach ($pending as $id => $relationship) {
+                // Siemens and Schneider number their products ("1", "2"): PHP turns such keys into ints.
+                $id = (string) $id;
+                // A reference another pending relationship will produce: wait for it.
+                if (isset($pending[$relationship['component']]) || isset($pending[$relationship['platform']])) {
+                    continue;
+                }
+                unset($pending[$id]);
+                $progress = true;
+                $product = 'external_component_of' === $relationship['category']
+                    ? $this->containingPlatform($id, $relationship['name'], $out[$relationship['platform']] ?? null)
+                    : $this->installedComponent($id, $relationship['name'], $out[$relationship['component']] ?? null, $out[$relationship['platform']] ?? null);
+                if (null !== $product) {
+                    $out[$id] = $product;
+                }
+            }
+        } while ($progress && [] !== $pending);
+    }
+
+    private function installedComponent(string $id, string $name, ?CsafProduct $component, ?CsafProduct $platform): ?CsafProduct
+    {
+        if (null === $component) {
+            return null;
+        }
+
+        return new CsafProduct(
+            productId: $id,
+            name: $name,
+            vendorToken: $component->vendorToken,
+            productToken: $component->productToken,
+            range: $component->range,
+            rawVersionText: $component->rawVersionText,
+            cpe: $component->cpe,
+            asPlatform: null === $platform ? null : new CsafProduct(
                 productId: $id,
                 name: $name,
-                vendorToken: $component->vendorToken,
-                productToken: $component->productToken,
+                vendorToken: $platform->vendorToken,
+                productToken: $platform->productToken,
                 range: $component->range,
                 rawVersionText: $component->rawVersionText,
-                cpe: $component->cpe,
-                asPlatform: null === $platform ? null : new CsafProduct(
-                    productId: $id,
-                    name: $name,
-                    vendorToken: $platform->vendorToken,
-                    productToken: $platform->productToken,
-                    range: $component->range,
-                    rawVersionText: $component->rawVersionText,
-                    cpe: $platform->cpe,
-                ),
-            );
+                cpe: $platform->cpe,
+            ),
+        );
+    }
+
+    private function containingPlatform(string $id, string $name, ?CsafProduct $platform): ?CsafProduct
+    {
+        if (null === $platform) {
+            return null;
         }
+
+        return new CsafProduct(
+            productId: $id,
+            name: $name,
+            vendorToken: $platform->vendorToken,
+            productToken: $platform->productToken,
+            range: $platform->range,
+            rawVersionText: $platform->rawVersionText,
+            cpe: $platform->cpe,
+            asPlatform: null === $platform->asPlatform ? null : new CsafProduct(
+                productId: $id,
+                name: $name,
+                vendorToken: $platform->asPlatform->vendorToken,
+                productToken: $platform->asPlatform->productToken,
+                range: $platform->asPlatform->range,
+                rawVersionText: $platform->asPlatform->rawVersionText,
+                cpe: $platform->asPlatform->cpe,
+            ),
+        );
     }
 
     /**
@@ -506,10 +577,11 @@ final class CsafDocumentParser
      * actually states.
      *
      * @param array<int, array<string, mixed>>|mixed $vulnerabilities
+     * @param array<string, list<string>>            $productGroups   group id → product ids
      *
      * @return list<CsafVulnerability>
      */
-    private function parseVulnerabilities(mixed $vulnerabilities): array
+    private function parseVulnerabilities(mixed $vulnerabilities, array $productGroups = []): array
     {
         if (!\is_array($vulnerabilities)) {
             return [];
@@ -540,7 +612,7 @@ final class CsafDocumentParser
             $cvssScore = $this->extractCvssScore($v['scores'] ?? []);
 
             $notes = $this->extractNotes($v['notes'] ?? [], ['description', 'summary', 'details']);
-            $remediations = $this->extractRemediations($v['remediations'] ?? []);
+            $remediations = $this->extractRemediations($v['remediations'] ?? [], $productGroups);
 
             $out[] = new CsafVulnerability(
                 cve: $cve,
@@ -656,19 +728,17 @@ final class CsafDocumentParser
     }
 
     /**
-     * Format CSAF 2.0 §3.2.3.11 remediations into single-line strings preserving the
-     * actionable structure (category, URL, date, restart requirement). Without the
-     * category label a bare details text loses the distinction between a vendor patch,
-     * a workaround, and "no fix available" — which is exactly what the importer would
-     * need to communicate to operators reviewing the Mitigation history.
-     *
-     * Output format: `<Category>: <details>[ (available <date>)][ — <url>][ [Restart: <kind>]]`
+     * CSAF 2.0 §3.2.3.11 remediations with their structure (#415): category, products, date, URL,
+     * restart requirement. Without the category a bare details text loses the distinction between a
+     * vendor patch, a workaround and "no fix planned". A remediation without details is dropped, as
+     * before — it would be an empty line in the mitigation history.
      *
      * @param array<int, array<string, mixed>>|mixed $remediations
+     * @param array<string, list<string>>            $productGroups group id → product ids
      *
-     * @return list<string>
+     * @return list<CsafRemediation>
      */
-    private function extractRemediations(mixed $remediations): array
+    private function extractRemediations(mixed $remediations, array $productGroups = []): array
     {
         if (!\is_array($remediations)) {
             return [];
@@ -682,44 +752,45 @@ final class CsafDocumentParser
             if ('' === $details) {
                 continue;
             }
-            $category = (string) ($rem['category'] ?? '');
-            $label = $this->remediationCategoryLabel($category);
-            $line = '' !== $label ? $label.': '.$details : $details;
+            $productIds = $this->stringList($rem['product_ids'] ?? []);
+            foreach ($this->stringList($rem['group_ids'] ?? []) as $groupId) {
+                array_push($productIds, ...($productGroups[$groupId] ?? []));
+            }
             $date = trim((string) ($rem['date'] ?? ''));
-            if ('' !== $date) {
-                $line .= ' (available '.$date.')';
-            }
             $url = trim((string) ($rem['url'] ?? ''));
-            if ('' !== $url) {
-                $line .= ' — '.$url;
-            }
             // CSAF 2.0 §3.2.3.11.11: restart_required is an object {category, details?} —
             // category=='none' means no restart, anything else (machine/service/parent/…) does.
             $restart = $rem['restart_required'] ?? null;
-            if (\is_array($restart) && isset($restart['category']) && \is_string($restart['category']) && 'none' !== $restart['category']) {
-                $line .= ' [Restart: '.$restart['category'].']';
-            }
-            $out[] = $line;
+            $out[] = new CsafRemediation(
+                category: (string) ($rem['category'] ?? ''),
+                details: $details,
+                productIds: array_values(array_unique($productIds)),
+                date: '' !== $date ? $date : null,
+                url: '' !== $url ? $url : null,
+                restart: \is_array($restart) && isset($restart['category']) && \is_string($restart['category']) && 'none' !== $restart['category'] ? $restart['category'] : null,
+            );
         }
 
         return $out;
     }
 
     /**
-     * Map CSAF 2.0 remediation category codes to human-readable English labels.
-     * English labels keep the Mitigation field culturally neutral when advisories
-     * arrive from multiple sources (BSI is German, Red Hat/Siemens/CISA are English).
+     * `product_tree.product_groups` (CSAF 2.0 §3.1.6): group id → member product ids.
+     *
+     * @param array<string, mixed>|mixed $productTree
+     *
+     * @return array<string, list<string>>
      */
-    private function remediationCategoryLabel(string $category): string
+    private function productGroups(mixed $productTree): array
     {
-        return match ($category) {
-            'vendor_fix' => 'Vendor Fix',
-            'mitigation' => 'Mitigation',
-            'workaround' => 'Workaround',
-            'optional_patch' => 'Optional Patch',
-            'none_available' => 'No Fix Available',
-            '' => '',
-            default => ucfirst(str_replace('_', ' ', $category)),
-        };
+        $groups = \is_array($productTree) && \is_array($productTree['product_groups'] ?? null) ? $productTree['product_groups'] : [];
+        $out = [];
+        foreach ($groups as $group) {
+            if (\is_array($group) && isset($group['group_id'])) {
+                $out[(string) $group['group_id']] = $this->stringList($group['product_ids'] ?? []);
+            }
+        }
+
+        return $out;
     }
 }

@@ -54,7 +54,7 @@ final readonly class InventoryMatcher
                 continue;
             }
             foreach ($inventory as $software) {
-                $vendorEq = $this->anyEquals($product->vendorToken, $software->getVendor()->getVendorTokens());
+                $vendorEq = $this->anyVendorEquals($product->vendorToken, $software->getVendor()->getVendorTokens());
                 $productEq = $this->anyEquals($product->productToken, $software->getProductTokens());
 
                 if ($vendorEq && $productEq) {
@@ -71,7 +71,7 @@ final readonly class InventoryMatcher
                     continue;
                 }
 
-                $vendorNear = $vendorEq || $this->anyContains($product->vendorToken, $software->getVendor()->getVendorTokens());
+                $vendorNear = $vendorEq || $this->anyVendorContains($product->vendorToken, $software->getVendor()->getVendorTokens());
                 $productNear = $productEq || $this->anyContains($product->productToken, $software->getProductTokens());
                 if ($vendorNear && $productNear) {
                     $key = $product->vendorToken.'/'.$product->productToken.'#'.$software->getId();
@@ -116,7 +116,7 @@ final readonly class InventoryMatcher
                 if (isset($seen[$software->getId()])) {
                     continue;
                 }
-                if ($this->anyEquals($product->vendorToken, $software->getVendor()->getVendorTokens())
+                if ($this->anyVendorEquals($product->vendorToken, $software->getVendor()->getVendorTokens())
                     && $this->anyEquals($product->productToken, $software->getProductTokens())) {
                     $seen[$software->getId()] = true;
                     $out[] = ['product' => $product, 'software' => $software];
@@ -179,12 +179,42 @@ final readonly class InventoryMatcher
     }
 
     /**
+     * Vendor keys compare without their legal form (#445): `wago` meets "WAGO GmbH & Co. KG".
+     *
+     * @param list<string> $candidates
+     */
+    private function anyVendorEquals(string $token, array $candidates): bool
+    {
+        foreach ($candidates as $candidate) {
+            if (KeyNormaliser::vendorEquals($token, $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param list<string> $candidates
      */
     private function anyContains(string $token, array $candidates): bool
     {
         foreach ($candidates as $candidate) {
             if (KeyNormaliser::containsEitherWay($token, $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<string> $candidates
+     */
+    private function anyVendorContains(string $token, array $candidates): bool
+    {
+        foreach ($candidates as $candidate) {
+            if (KeyNormaliser::vendorContainsEitherWay($token, $candidate)) {
                 return true;
             }
         }

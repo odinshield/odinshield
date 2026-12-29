@@ -74,9 +74,9 @@ The two may differ – and that is intentional: the same flaw can be **Resolved*
 | **Open** | Affects the group, nothing done yet. |
 | **In Progress** | Remediation on this group is underway. |
 | **Resolved** | Technically fixed (patch or workaround effective). |
-| **Risk Accepted** | Consciously carried risk, no fix planned. |
+| **Risk Accepted** | Consciously carried risk, no fix planned – time-limited and justified. |
 | **Not Affected** | Checked – this group is not vulnerable. |
-| **Deferred** | Treatment deliberately postponed (e.g. maintenance window). |
+| **Deferred** | Treatment postponed until a date (e.g. maintenance window). |
 
 **Vulnerability status** (overall finding):
 
@@ -106,6 +106,25 @@ Two effects worth knowing:
 - A not-affected occurrence does **not** count as remediated (the "x of y resolved" display ignores it), but it does not block closing the vulnerability either.
 
 Use the occurrence's notes field for the justification – for example "module not compiled in" or "feature disabled on these hosts". That is the actual evidence.
+
+### Time-limit risk acceptances and deferrals
+
+A risk acceptance does not hold forever, and a deferral needs an end. When you set an occurrence to **Risk Accepted** or **Deferred**, the dialog therefore asks for more:
+
+| Status | **Valid until / deferred until** | **Reason** |
+|---|---|---|
+| **Risk Accepted** | required | required |
+| **Deferred** | required | optional |
+
+If a required field is missing, the dialog stays open and names the field; your other input is kept. When the occurrence later moves to another status, OdinShield clears both fields. The previous values stay visible on the **History** tab.
+
+How the review works:
+
+1. **Reminder:** under **Acceptance expiring / deferral ending**, the dashboard lists every occurrence whose date has passed or ends within the next **30 days**. The ISO sees all of them. Everyone else sees the vulnerabilities they are responsible for, and the widget only when there is something in it.
+2. **Check:** **Actively exploited** next to an entry means the vulnerability has since been reported as exploited. The original reason rarely holds then.
+3. **Decide:** open the vulnerability from the entry. On the **Affected Asset Groups** tab, give the group a new date with a new reason (extend), or choose another status such as **In Progress** (reopen).
+
+When a date passes, OdinShield changes **nothing by itself**: no status change, no mail. The entry stays in the widget until a person has decided. Acceptances and deferrals from before this feature have no date; they appear in the widget as **No expiry date** until someone enters one. The 30 days are a default; whoever runs your installation can set a different period.
 
 ## Choosing affected asset groups: two paths
 
@@ -146,7 +165,22 @@ Every vulnerability needs a person responsible for driving the remediation.
 - **Assignment:** You can assign a person directly when capturing or later via a dropdown.
 - **Notification:** The assigned person receives an email (if enabled) and sees the count in the **bell** icon (top bar).
 - **Auto-Assignment:** If the field is left blank, you will automatically be assigned as the responsible person.
-- **Due date:** The optional date by which remediation should be complete. You enter it in the form and see it in the detail view. OdinShield attaches no automation to it – no status change, no reminder – it is your planning aid for daily prioritisation (see [Tips](tipps)). The vulnerability list does not show the date as a column.
+- **Due date:** The date by which remediation should be complete. How OdinShield pre-fills it and when an entry is overdue is described in the next section.
+
+### Due date and overdue entries
+
+If you leave the **Due Date** field empty on creation, OdinShield pre-fills it: **Discovered At** plus the remediation deadline of the risk band. The CSAF import pre-fills the date the same way when it creates an entry. After that only a person changes it. A later import run does not move it, not even when the risk band changes. Entries created before this feature get no date retroactively; enter one yourself if needed.
+
+| Risk band | Default remediation deadline |
+|---|---|
+| Critical | 7 days |
+| High | 30 days |
+| Medium | 90 days |
+| Low | 180 days |
+
+Whoever runs your installation can set different deadlines; you cannot change them in the application.
+
+> **Note:** A vulnerability is **overdue** when its due date is before today and its status is **Open**, **In Progress** or **Deferred**. On the due date itself it is not overdue yet, and **Resolved** never counts. The list shows an **Overdue** marker next to the status, and the dashboard counts it on the **Overdue** card. The date triggers no status change and no reminder mail. The list does not show it as a column; you see it in the detail view.
 
 ## Understanding effective risk
 
@@ -192,7 +226,7 @@ Your own text belongs in the **Description** field on the *Details* tab. No impo
 
 The tab only appears when there is import data for the entry. Purely manual vulnerabilities do not have it.
 
-> **The import never sets "Resolved" by itself.** When an advisory reports a fix for your product, the entry receives the **Security patch available** flag and – on an entry that already exists – a note in the **Remediation Comment** field – the status stays untouched. Whether the patch is actually installed is always confirmed by a person. Status, description, responsible person, due date and remediation priority are left alone. The **CSAF import** does write into two fields, though: it appends the fix note to **Remediation Comment**, and as soon as a new advisory version appears it prepends a block to your text in **Mitigation**. Your own entry is kept but moves down. The fix note is English ("Fix available per advisory …"); the mitigation block carries a German header line ("--- CSAF-Update … ---") followed by the advisory's original text, usually English. Nothing is translated. The fix note names the version from which the advisory lists the product as fixed ("fixed from 7.6.4").
+> **The import never sets "Resolved" by itself.** When an advisory reports a fix for your product, the entry receives the **Security patch available** flag and – on an entry that already exists – a note in the **Remediation Comment** field – the status stays untouched. Whether the patch is actually installed is always confirmed by a person. Status, description, responsible person, due date and remediation priority are left alone – the import sets a due date only when it creates the entry. The **CSAF import** does write into two fields, though: it appends the fix note to **Remediation Comment**, and as soon as a new advisory version appears it prepends a block to your text in **Mitigation**. Your own entry is kept but moves down. The fix note is English ("Fix available per advisory …"); the mitigation block carries a German header line ("--- CSAF-Update … ---") followed by the advisory's original text, usually English. Nothing is translated. The fix note names the version from which the advisory lists the product as fixed ("fixed from 7.6.4"). When the vendor plans no fix because the product is discontinued, the mitigation says so as "No fix planned: …". In addition, the software receives the hint "Probably no more security updates" – see [Maintaining the inventory](inventar).
 >
 > **The vendor corrects itself:** does a new advisory version list your software as *not affected* and no longer as affected by any vulnerability of that version? Then the import appends an English note ("Vendor reports not affected per advisory …") to **Remediation Comment**, once per advisory version – but only for entries that are not yet closed out (not for **Resolved**, **Risk Accepted** or **Closed**) and only if the corrected advisory reaches the import threshold (default: severity **Medium**). Status, occurrences and software links stay, nothing is closed automatically. Check whether the all-clear applies to your environment, then set the occurrences to **Not Affected** yourself. Once all occurrences are done, the ISO can close the entry. An advisory that lists your software only as not affected never creates an entry.
 
@@ -221,8 +255,10 @@ Use the list view to focus on what matters most:
 - **EPSS and active exploitation:** In the **CVE ID** column, the **EPSS** value in percent appears below the CVE. An asterisk (\*) after the value means the entry bundles several CVEs and the highest EPSS value among them is shown. Hover over the value to see how many CVEs it bundles. The detail view lists all of them under **Bundled CVE IDs**. A flame icon next to the **effective risk** means **Actively exploited** – also for entries without a CVE. On narrow screens the **CVE ID** column is hidden; the filters still work.
   - **Sorting:** Click **EPSS** in the column header. The first click sorts ascending, a second one shows the highest values first. Entries without EPSS come last in both directions.
   - **Filtering:** In the **Exploitation: all** filter, choose **Actively exploited**. In the **EPSS: all** filter, choose a minimum (**EPSS from 1 %**, **EPSS from 10 %**, or **EPSS from 50 %**). Both combine with the other filters.
+- **Overdue entries:** In the **Due date: all** filter, choose **Overdue**. The list then shows only overdue vulnerabilities (see "Due date and overdue entries" above). The left-hand number on the dashboard's **Overdue** card leads to this view, the right-hand one additionally filtered to **Assigned to me**.
 - **Column widths:** From a screen width of 1200 pixels, drag the right edge of a column header to make the column wider or narrower. With the keyboard, focus the drag handle and press the Left or Right arrow key. OdinShield remembers the widths in this browser – even after you log out, and also for other accounts that sign in there. Once you have changed a width, the **Reset column widths** button appears next to the entries-per-page selector. If the table is wider than the screen, you can also scroll it sideways with the scrollbar directly above the table header.
 - **Filter Links:** All filters are saved in the URL. Copy the browser URL to share a filtered view with colleagues.
+- **CSV export:** Below the table, **CSV export** shows the number of entries. The file contains the whole filtered list, not just the page shown, in the same order, and only entries you may see yourself. Columns: No., Title, CVE ID, Severity, effective risk and risk band, EPSS, active exploitation, Status, Responsible, Software, Asset Groups, Discovered At, Due Date, Security patch available, and a link to the detail view. Free-text fields (Description, Remediation Comment, Mitigation) are left out so that internal notes are not passed on along the way. The file opens directly in Excel or LibreOffice. Every export is logged with your username, the filters and the number of rows.
 - **Full-text search:** The search covers **Title**, **CVE ID**, your own **Description**, **Mitigation** and **Remediation Comment** — plus the imported advisory text. A product name or a phrase from the advisory takes you straight to the entry.
 - **Search by number:** The **No.** column is the short reference for email and phone calls. Type the number with `#` into the search field, for example `#412`. The entry with that number is listed first. Without `#`, the search also finds entries whose text contains the digits, such as a CVE ID. Other active filters, such as status, still apply – reset them if the entry is missing. As with any search, only entries you are allowed to see appear. The same number is shown before the title in the detail view.
 
@@ -259,7 +295,7 @@ How to do it:
 
 1. **Select:** Tick the desired rows in the list – or use the checkbox in the table header to select **all entries on the current page**. The selection is page-bound and resets when you filter, sort, or change pages.
 2. **Action bar:** As soon as at least one row is selected, a bar with the count appears at the top. Use **Clear** to discard the selection, or **Set status** to open the dialog.
-3. **Choose target status:** Choose the status for occurrences that aren't done yet (**Open**, **In Progress**, or **Deferred**). Each option also states the effect on the vulnerability itself, for example "Resolved – vulnerability will be closed". The dialog's opening sentence adapts to your choice. Optionally add a **comment**. OdinShield appends it to **Remediation Comment**, preceded by the date, your name, and your username, for example `[2026-10-24] Jane Doe (jdoe): …`.
+3. **Choose target status:** Choose the status for occurrences that aren't done yet (**Open**, **In Progress**, or **Deferred**). Each option also states the effect on the vulnerability itself, for example "Resolved – vulnerability will be closed". The dialog's opening sentence adapts to your choice. For **Risk Accepted** and **Deferred**, enter a date under **Valid until / deferred until**; it applies to every occurrence the action changes. You can always add a **Comment**; for **Risk Accepted** it is required and also becomes the reason on every affected asset group (see "Time-limit risk acceptances and deferrals" above). OdinShield appends it to **Remediation Comment**, preceded by the date, your name, and your username, for example `[2026-10-24] Jane Doe (jdoe): …`.
 4. **Apply:** The affected rows update in place. The result message reports three numbers: **updated** (successfully set), **skipped** (e.g. already closed) and **with conflict** (someone changed the entry in the meantime – these are left unchanged and can be processed again).
 
 The chosen target status drives both levels:

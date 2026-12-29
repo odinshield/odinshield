@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\Csaf\Dto;
 
+use App\Enum\CsafDocumentStatus;
+
 final readonly class CsafAdvisory
 {
     /**
@@ -38,6 +40,8 @@ final readonly class CsafAdvisory
          * distinction and `$currentReleaseDate` is the best available answer.
          */
         public ?\DateTimeImmutable $lastContentChangeAt = null,
+        /** `tracking.status`; whether it is imported is the runner's decision (#443). */
+        public CsafDocumentStatus $status = CsafDocumentStatus::Final,
     ) {
     }
 }

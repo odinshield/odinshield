@@ -10,7 +10,19 @@ import { Modal } from '@tabler/core';
 // pure selection UI — on confirm the selected UUIDs are copied into the modal form
 // as hidden inputs, so the form submit (and its turbo-stream response) is self-contained.
 export default class extends Controller {
-    static targets = ['selectAll', 'checkbox', 'bar', 'label', 'dialog', 'uuids', 'summary', 'params', 'target'];
+    static targets = [
+        'selectAll',
+        'checkbox',
+        'bar',
+        'label',
+        'dialog',
+        'uuids',
+        'summary',
+        'params',
+        'target',
+        'statusUntil',
+        'comment',
+    ];
 
     toggleAll() {
         const checked = this.selectAllTarget.checked;
@@ -99,6 +111,7 @@ export default class extends Controller {
 
     // #203: "Deferred" postpones the findings, every other target closes them — say which.
     updateSummary() {
+        this._syncRequired();
         if (!this.hasSummaryTarget) {
             return;
         }
@@ -108,5 +121,17 @@ export default class extends Controller {
         const form = count === 1 ? 'One' : 'Other';
         const template = this.summaryTarget.dataset[`template${defers ? 'Defer' : 'Close'}${form}`];
         this.summaryTarget.textContent = (template || '').replace('__count__', String(count));
+    }
+
+    // #386: "accepted" needs a date and a reason (the comment), "deferred" a date — the browser
+    // stops the submit before anything is lost; VulnerabilityController::bulkClose checks again.
+    _syncRequired() {
+        const target = this.hasTargetTarget ? this.targetTarget.value : '';
+        if (this.hasStatusUntilTarget) {
+            this.statusUntilTarget.required = target === 'accepted' || target === 'deferred';
+        }
+        if (this.hasCommentTarget) {
+            this.commentTarget.required = target === 'accepted';
+        }
     }
 }

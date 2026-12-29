@@ -128,9 +128,14 @@ Both paths land in `CsafImportRunner::runAll()`.
 
 ```php
 $this->raiseMemoryLimitIfNeeded();      // bumps PHP memory_limit to 512M
-$this->ensureBsiBootstrap();            // seeds bsi_wid when the table is empty
-$this->aggregatorExpander->expand(…);   // expands BSI aggregator into new provider rows
+$this->ensureDirectProviders();         // app.csaf.direct_providers (bsi_wid), registered when missing
+foreach (app.csaf.aggregators)          // BSI, then CERT@VDE (#414) — one failing does not stop the next
+    $this->aggregatorExpander->expand($url, $source, $registerDisabled);
 ```
+
+Every provider row carries its `source` (`bsi`, `certvde`, `manual` for `provider-add`; NULL
+for a pre-2.5.0 row no list names). A run fills a missing source in, nothing else of an
+existing row changes. CERT@VDE's providers start `disabled` (`register_disabled: true`).
 
 It then works from two lists:
 
@@ -172,7 +177,10 @@ list drives the
        a) httpClient->request('GET', $documentUrl)
        b) hash check (<url>.sha512, else .sha256) and signature check (<url>.asc)
           → a mismatch is a warning and a count, the document is processed anyway
-       c) CsafDocumentParser.parse($json) → CsafAdvisory DTO
+       c) CsafDocumentParser.parse($json) → CsafAdvisory DTO (tracking.status read, not decided;
+          missing or unknown status → parse failure)
+          status draft → outcome skipped, record without doc id/version (#443); interim and
+          final are published (CSAF 2.0 §3.2.1.12.5) and read alike
        d) same tracking.version as the ledger record (#355) or a pure rebuild (#98)
           → outcome rebuild, no upsert
        e) VulnerabilityUpserter.upsertAdvisory($advisory, $allSoftware)
@@ -476,7 +484,11 @@ with both spellings so an operator can add an alias.
 
 Relationships (#352): `installed_on` and `installed_with` resolve to the component's identity
 and range, with the platform kept alongside; the matcher tries both, because inventories name
-a device by itself with its firmware as version as often as by the firmware. Red Hat's
+a device by itself with its firmware as version as often as by the firmware.
+`external_component_of` (#449) — a third-party part such as PHP inside a router's firmware —
+resolves to the **platform** with the platform's own range; the component gets no identity of
+its own. Relationships nest (PHP `external_component_of` "FW `installed_on` router") and are
+resolved in passes regardless of their order; a cycle is dropped. Red Hat's
 `default_component_of` stays unresolved (D9).
 
 ## Integrity checks (#358)
@@ -530,6 +542,7 @@ audited** — purely operational. Schema:
 | `provider_key` | Primary key, e.g. `bsi_wid`, `siemens`, `redhat` |
 | `display_name` | Human-readable name shown in CLI tables |
 | `provider_metadata_url` | URL to `provider-metadata.json` |
+| `source` | Which list registered it: `bsi`, `certvde`, `manual` (#414); shown on `/import-status` and in `provider-list` |
 | `last_fetched_at` | Start of the last successful run — display only since the ledger (#319); read once by the ledger bootstrap |
 | `ledger_since` | Set by the ledger bootstrap; `NULL` = not yet on the ledger. Lower bound of the rebuild check |
 | `recent_feed_entries`, `pending_documents` | Read volume of the last run for `/import-status` (#319) |
@@ -554,7 +567,9 @@ One status, three values, so that an automated pause never overrides an operator
 manual choice:
 
 - `disabled` — an operator switched the provider off (e.g. not relevant for this
-  inventory). New registrations from `app.csaf.registered_disabled` start here.
+  inventory). New registrations from `app.csaf.registered_disabled` and from an aggregator
+  with `register_disabled: true` (CERT@VDE) start here; `/import-status` lists them collapsed
+  below the running sources, grouped by source.
 - `auto_paused` — the circuit breaker tripped after `failure_threshold` consecutive
   failures. The runner skips it and reminds every `pause_reminder_days`.
 - `enabled` — eligible for the next run (`findRunnable()`).
@@ -569,8 +584,11 @@ All knobs live in `config/packages/csaf.yaml`:
 
 ```yaml
 parameters:
-    app.csaf.bsi_provider_metadata_url:  'https://wid.cert-bund.de/.well-known/csaf/provider-metadata.json'
-    app.csaf.bsi_aggregator_url:         'https://wid.cert-bund.de/.well-known/csaf-aggregator/aggregator.json'
+    app.csaf.direct_providers:           # registered when missing (#414)
+        - { key: 'bsi_wid', name: 'BSI Warn- und Informationsdienst', url: 'https://wid.cert-bund.de/.well-known/csaf/provider-metadata.json', source: 'bsi' }
+    app.csaf.aggregators:                # read in this order on every run (#414)
+        - { source: 'bsi', name: 'BSI', url: 'https://wid.cert-bund.de/.well-known/csaf-aggregator/aggregator.json', register_disabled: false }
+        - { source: 'certvde', name: 'CERT@VDE', url: 'https://aggregator.certvde.com/.well-known/csaf-aggregator/aggregator.json', register_disabled: true }
     app.csaf.ledger_retention_days:      90       # ledger horizon, also a new provider's first reach
     app.csaf.max_document_attempts:      5        # then a document is given up and listed
     app.csaf.registered_disabled:        ['security_access_redhat_com']  # registered switched off
@@ -691,6 +709,25 @@ docker compose exec php bin/console odinshield:csaf:resume <key>            # cl
 # Re-read documents (forget the ledger records of the last N days, default 90)
 docker compose exec php bin/console odinshield:csaf:rewind <key> --days=N
 
+# Measure sources read-only (#446) — nothing is written to the database
+docker compose exec php bin/console odinshield:csaf:probe <key>                      # a registered provider
+docker compose exec php bin/console odinshield:csaf:probe --metadata-url=<url>       # any provider
+docker compose exec php bin/console odinshield:csaf:probe --aggregator-url=<url> --all --limit=0 --save=var/probe/x
+docker compose exec php bin/console odinshield:csaf:probe --dir=var/probe/x --format=json > before.json
+docker compose exec php bin/console odinshield:csaf:probe --dir=var/probe/x --diff=before.json   # after a change
+```
+
+The probe reads through the same fetchers, hash and signature checks and `CsafDocumentParser`
+as the import. Per source and in total it reports feed entries, `tracking.status`, version
+scheme, the feed stamp against `tracking.current_release_date` and its shape (midnight UTC or
+Berlin, full hour, …), hash and signature verdicts, and what the parser made of the product
+tree: unreadable version ranges with their text, version-text shapes, vendor tokens, branch,
+relationship, remediation and identification-helper categories, documents without an affected
+product the matcher could use. `--save` keeps documents plus a `manifest.json` per source;
+`--dir` measures that state again offline, so a before/after comparison of a parser change
+does not depend on the providers publishing nothing in between.
+
+```bash
 # Inspect the scheduler
 docker compose exec php bin/console debug:scheduler csaf
 ```
@@ -701,6 +738,7 @@ docker compose exec php bin/console debug:scheduler csaf
 src/
 ├─ Command/
 │   ├─ CsafRunCommand.php                   # odinshield:csaf:run
+│   ├─ CsafProbeCommand.php                 # odinshield:csaf:probe (#446)
 │   └─ CsafProviderCommands.php             # provider-add|-list|-toggle, resume, rewind
 │
 ├─ Entity/
@@ -728,13 +766,18 @@ src/
 │   └─ CsafImportSchedule.php
 │
 └─ Service/Csaf/
-    ├─ CsafImportRunner.php                 # incl. the hash check (#358)
+    ├─ CsafImportRunner.php
     ├─ AdminFailureNotifier.php
     │
     ├─ Ledger/
     │   └─ DocumentLedger.php               # pending(), rebuild/version checks (#319)
     │
+    ├─ Probe/
+    │   ├─ CsafProbe.php                    # odinshield:csaf:probe, read-only measurement (#446)
+    │   └─ ProbeReport.php                  # counters + frequency tables, JSON round trip
+    │
     ├─ Signature/
+    │   ├─ DocumentHashVerifier.php         # <url>.sha512 / .sha256 (#358), import + probe
     │   ├─ OpenPgpSignatureVerifier.php     # keys from the metadata, sqv (#358)
     │   ├─ OpenPgpKeyring.php               # temporary keyring for one run
     │   └─ SignatureVerdict.php             # valid | invalid | unsigned
@@ -850,7 +893,10 @@ stays open until a user resolves it.
 - **`default_component_of` relationships are not matched** (D9, narrowed by
   #352). Red Hat's "package on platform" model yields nothing; the memo is
   package-level matching via purl if a RHEL product ever enters the inventory.
-  `installed_on` / `installed_with` are resolved (see [Matching](#matching-134)).
+  `installed_on` / `installed_with` / `external_component_of` are resolved (see
+  [Matching](#matching-134)). Pilz and Mettler-Toledo (CERT@VDE) also name affected products
+  only through `default_component_of` (4 of 586 documents, 2026-12-28) — #452 resolves it where
+  the platform range is bounded (Pilz's OS release), never for Red Hat's "RHEL 9".
 - **Directory distribution is read, but not exhaustively.** Providers publishing
   via `distributions[].directory_url` instead of ROLIE are handled by
   `Fetcher/ChangesCsvReader` (`changes.csv`, paths resolved relative to the
@@ -894,6 +940,7 @@ The behaviour is locked down by:
 | `tests/Unit/Service/Csaf/OpenPgpSignatureVerifierTest.php` | Valid, invalid, undeclared-key and unsigned documents, signed with `OpenPgpTestSigner` |
 | `tests/Functional/Csaf/CsafImportRunnerTest.php` | Run flow against mocked feeds: ledger bootstrap and outcomes, budget, self-check, hash and signature counters, outbound guard |
 | `tests/Functional/Csaf/CsafRewindCommandTest.php`, `PauseReminderTest.php` | `csaf:rewind`, reminder mails while auto-paused (#63) |
+| `tests/Functional/Csaf/CsafProbeTest.php` | `csaf:probe` (#446): stamps, status, hash, budget, save/replay identical, diff, no database writes |
 | `tests/Functional/Csaf/VulnerabilityUpserterTest.php` | End-to-end scenarios — insert, idempotency, version bump, fix-available note (no status flip) + note dedup, no resolved mail, maintenance-source gate (repository query), software-without-AssetGroup, live BSI/SICK/Siemens documents, version outside range, unparseable inventory/advisory versions, aliases and near-misses, multi-CVE bundling, aggregate-severity fallback, severity threshold both passing and dropping |
 
 Run subsets:

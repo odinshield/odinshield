@@ -112,6 +112,25 @@ final class InventoryMatcherTest extends TestCase
         self::assertCount(1, $result->hits);
     }
 
+    public function testVendorLegalFormNeedsNoAlias(): void
+    {
+        // #445: CERT@VDE names WAGO "WAGO GmbH & Co. KG" in 285 of 2.420 products.
+        $sw = $this->software('wago', 'pfc200', 'FW22');
+        $result = $this->matcher->match([$this->product('wago_gmbh_co_kg', 'pfc200', '<=FW22')], [$sw]);
+
+        self::assertCount(1, $result->hits);
+        self::assertSame([], $result->nearMisses);
+        self::assertSame([], $this->log, 'equal vendors are no alias candidate');
+    }
+
+    public function testProductLegalFormIsKept(): void
+    {
+        $sw = $this->software('acme', 'solar', '1.0');
+        $result = $this->matcher->match([$this->product('acme', 'solar_se', '1.0')], [$sw]);
+
+        self::assertSame([], $result->hits, 'only vendor keys lose their legal form');
+    }
+
     public function testNearMissIsLoggedOnlyNeverReported(): void
     {
         $sw = $this->software('fortinet_net', 'fortios', '7.6');

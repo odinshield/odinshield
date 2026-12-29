@@ -14,6 +14,7 @@ use App\Controller\VendorController;
 use App\Entity\AssetGroup;
 use App\Entity\AssetType;
 use App\Entity\Software;
+use App\Entity\SoftwareEolHint;
 use App\Entity\User;
 use App\Entity\UserGroup;
 use App\Entity\Vendor;
@@ -56,6 +57,7 @@ final class AuditLabelResolver
         Vulnerability::class => 'app_vulnerability_show',
         VulnerabilityOccurrence::class => 'app_vulnerability_show',
         Software::class => 'app_software_show',
+        SoftwareEolHint::class => 'app_software_show',
         AssetGroup::class => 'app_asset_group_show',
         AssetType::class => 'app_asset_type_show',
         Vendor::class => 'app_vendor_show',
@@ -207,6 +209,10 @@ final class AuditLabelResolver
                 ->join('e.assetGroup', 'ag'),
             Vulnerability::class => $qb->select('e.id AS id', 'e.uuid AS uuid', 'e.title AS a'),
             Software::class => $qb->select('e.id AS id', 'e.uuid AS uuid', 'e.name AS a', 'e.version AS b'),
+            // #415: no page of its own — named and linked through its software.
+            SoftwareEolHint::class => $qb
+                ->select('e.id AS id', 's.uuid AS uuid', 's.name AS a', 's.version AS b', 'e.documentId AS c', 's.id AS parent')
+                ->join('e.software', 's'),
             User::class => $qb->select('e.id AS id', 'e.uuid AS uuid', 'e.username AS a', 'e.firstName AS b', 'e.lastName AS c'),
             default => $qb->select('e.id AS id', 'e.uuid AS uuid', 'e.name AS a'),
         };
@@ -255,6 +261,18 @@ final class AuditLabelResolver
                 return $viewable;
             })(),
             Software::class => $this->viewableByVoter(Software::class, SoftwareVoter::VIEW, $ids),
+            // A hint links to its software, so that one decides.
+            SoftwareEolHint::class => (function () use ($rows): array {
+                $parents = $this->viewableByVoter(Software::class, SoftwareVoter::VIEW, array_column($rows, 'parent'));
+                $viewable = [];
+                foreach ($rows as $row) {
+                    if (isset($parents[$row['parent'] ?? 0])) {
+                        $viewable[$row['id']] = true;
+                    }
+                }
+
+                return $viewable;
+            })(),
             AssetGroup::class => $this->viewableByVoter(AssetGroup::class, AssetGroupVoter::VIEW, $ids),
             AssetType::class => $this->allIf($this->security->isGranted(new Expression(AssetTypeController::ACCESS)), $ids),
             Vendor::class => $this->allIf($this->security->isGranted(new Expression(VendorController::ACCESS)), $ids),
@@ -331,6 +349,7 @@ final class AuditLabelResolver
             VulnerabilityOccurrence::class => trim(($row['a'] ?? '').' — '.($row['b'] ?? '')),
             // The version is what tells two rows of the same product apart.
             Software::class => trim(($row['a'] ?? '').' '.($row['b'] ?? '')),
+            SoftwareEolHint::class => trim(($row['a'] ?? '').' '.($row['b'] ?? '').' — '.($row['c'] ?? '')),
             User::class => trim(($row['b'] ?? '').' '.($row['c'] ?? '')) ?: (string) $row['a'],
             default => (string) ($row['a'] ?? ''),
         };

@@ -24,7 +24,9 @@ final class KeyNormaliserTest extends TestCase
         yield 'branch name with company suffix' => ['SICK AG', 'sick_ag'];
         yield 'two words' => ['Red Hat', 'red_hat'];
         yield 'CPE 2.3 escape' => ['\\.net_framework', 'net_framework'];
-        yield 'umlaut and punctuation' => ['Müller & Söhne GmbH', 'm_ller_s_hne_gmbh'];
+        yield 'umlauts written out (#445)' => ['Müller & Söhne GmbH', 'mueller_soehne_gmbh'];
+        yield 'capital umlaut and sharp s (#445)' => ['ÖLFLUSS', 'oelfluss'];
+        yield 'other diacritics to the base letter (#445)' => ['Société Générale', 'societe_generale'];
         yield 'leading and trailing junk' => ['  --OPNsense--  ', 'opnsense'];
         yield 'empty' => ['', ''];
     }
@@ -33,6 +35,57 @@ final class KeyNormaliserTest extends TestCase
     public function testNormalise(string $input, string $expected): void
     {
         self::assertSame($expected, KeyNormaliser::normalise($input));
+    }
+
+    /**
+     * Vendor names as CERT@VDE, CISA and BSI publish them (#445, measured 2026-12-28).
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function vendorNormalisations(): iterable
+    {
+        yield 'WAGO GmbH & Co. KG' => ['WAGO GmbH & Co. KG', 'wago'];
+        yield 'Phoenix Contact GmbH & Co. KG' => ['Phoenix Contact GmbH & Co. KG', 'phoenix_contact'];
+        yield 'Trumpf SE + Co. KG' => ['Trumpf SE + Co. KG', 'trumpf'];
+        yield 'Pepperl+Fuchs SE' => ['Pepperl+Fuchs SE', 'pepperl_fuchs'];
+        yield 'Lantronix, Inc.' => ['Lantronix, Inc.', 'lantronix'];
+        yield 'SICK AG' => ['SICK AG', 'sick'];
+        yield 'Weidmüller Interface GmbH & Co. KG' => ['Weidmüller Interface GmbH & Co. KG', 'weidmueller_interface'];
+        yield 'a legal form inside the name stays' => ['AG Software Systems', 'ag_software_systems'];
+        yield 'not a legal form' => ['Beckhoff Automation', 'beckhoff_automation'];
+        yield 'nothing but a legal form stays' => ['AG', 'ag'];
+        yield 'Fr. Sauter AG keeps its prefix' => ['Fr. Sauter AG', 'fr_sauter'];
+    }
+
+    #[DataProvider('vendorNormalisations')]
+    public function testNormaliseVendorCutsTheTrailingLegalForm(string $input, string $expected): void
+    {
+        self::assertSame($expected, KeyNormaliser::normaliseVendor($input));
+    }
+
+    public function testVendorEqualsIgnoresTheLegalFormButEqualsDoesNot(): void
+    {
+        self::assertTrue(KeyNormaliser::vendorEquals('wago', 'WAGO GmbH & Co. KG'));
+        self::assertTrue(KeyNormaliser::vendorEquals('codesys_gmbh', 'CODESYS'));
+        self::assertTrue(KeyNormaliser::vendorEquals('Weidmüller', 'weidmueller'));
+        self::assertFalse(KeyNormaliser::vendorEquals('beckhoff', 'Beckhoff Automation'), 'only legal forms are cut');
+        self::assertFalse(KeyNormaliser::equals('Solar SE', 'solar'), 'products keep their legal-form-like words');
+        self::assertFalse(KeyNormaliser::vendorEquals('', 'GmbH'));
+    }
+
+    public function testPairsEqualBefore445StayEqual(): void
+    {
+        // A token stored by an import before #445 (`csafSources[].affected[]`, read by the recheck)
+        // against today's inventory spelling.
+        self::assertTrue(KeyNormaliser::vendorEquals('weidm_ller_interface_gmbh_co_kg', 'Weidmüller Interface'));
+        self::assertTrue(KeyNormaliser::equals('m_ller_s_hne', 'Müller & Söhne'));
+    }
+
+    public function testVendorNearMissSkipsLegalFormVariants(): void
+    {
+        self::assertFalse(KeyNormaliser::vendorContainsEitherWay('wago', 'WAGO GmbH & Co. KG'), 'equal vendors are a match, not a near-miss');
+        self::assertTrue(KeyNormaliser::vendorContainsEitherWay('beckhoff', 'Beckhoff Automation GmbH & Co. KG'));
+        self::assertTrue(KeyNormaliser::containsEitherWay('sick', 'SICK AG'), 'products: still a near-miss');
     }
 
     public function testEqualsIgnoresSpellingButNotContent(): void

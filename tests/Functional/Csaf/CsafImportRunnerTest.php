@@ -17,6 +17,7 @@ use App\Repository\CsafDocumentRecordRepository;
 use App\Repository\CsafProviderStateRepository;
 use App\Repository\SoftwareRepository;
 use App\Service\Csaf\CsafImportRunner;
+use App\Service\Csaf\CsafSourceCatalog;
 use App\Service\Csaf\Fetcher\AggregatorExpander;
 use App\Service\Csaf\Fetcher\ChangesCsvReader;
 use App\Service\Csaf\Fetcher\ProviderMetadataFetcher;
@@ -539,6 +540,36 @@ final class CsafImportRunnerTest extends KernelTestCase
      * picked up by a later run even though findRunnable() excludes it. Asserted through the
      * bookkeeping stamp, which is written only after the mail actually went out.
      */
+    /**
+     * #414: the BSI and CERT@VDE lists are read one by one — one that is down does not keep the
+     * other from registering; the direct provider gets its source.
+     */
+    public function testOneFailingAggregatorDoesNotStopTheOther(): void
+    {
+        $client = new MockHttpClient(fn (string $method, string $url): MockResponse => match ($url) {
+            'https://down.test/aggregator.json' => new MockResponse('', ['http_code' => 503]),
+            'https://up.test/aggregator.json' => $this->jsonResponse(['csaf_providers' => [
+                ['metadata' => ['url' => 'https://phoenix.test/.well-known/csaf/provider-metadata.json', 'publisher' => ['name' => 'Phoenix']]],
+            ]]),
+            default => new MockResponse('', ['http_code' => 404]),
+        });
+        $sources = new CsafSourceCatalog(
+            [['key' => 'bsi_wid', 'name' => 'BSI WID', 'url' => self::METADATA_URL, 'source' => 'bsi']],
+            [
+                ['source' => 'bsi', 'name' => 'BSI', 'url' => 'https://down.test/aggregator.json', 'register_disabled' => false],
+                ['source' => 'certvde', 'name' => 'CERT@VDE', 'url' => 'https://up.test/aggregator.json', 'register_disabled' => true],
+            ],
+        );
+
+        $this->makeRunner($client, sources: $sources)->runAll();
+
+        $this->em->clear();
+        $phoenix = $this->em->find(CsafProviderState::class, 'phoenix_test');
+        self::assertNotNull($phoenix, 'Registered from the second list although the first is down.');
+        self::assertSame(['certvde', CsafProviderStatus::Disabled], [$phoenix->getSource(), $phoenix->getStatus()]);
+        self::assertSame('bsi', $this->em->find(CsafProviderState::class, 'bsi_wid')?->getSource());
+    }
+
     public function testStillPausedProviderIsRemindedAndStamped(): void
     {
         $paused = new CsafProviderState('paused-prov', 'Paused Provider', 'https://prov.test/paused.json');
@@ -1098,6 +1129,64 @@ final class CsafImportRunnerTest extends KernelTestCase
     }
 
     /**
+     * #443: only a draft is skipped; `interim` is published (CSAF 2.0 §3.2.1.12.5) — skipping it
+     * hid 52 of 90 Siemens documents. CERT@VDE publishes drafts as `1.0.0`, so the skipped record
+     * must not carry the version: the same `1.0.0` released later must be read, not taken for a
+     * rebuild (#355).
+     */
+    public function testDraftIsSkippedAndInterimIsImported(): void
+    {
+        $state = $this->persistState();
+        $feedStamp = '2026-11-30T10:00:00Z';
+        $status = 'draft';
+        $client = new MockHttpClient(function (string $method, string $url) use (&$feedStamp, &$status): MockResponse {
+            if (self::METADATA_URL === $url) {
+                return $this->jsonResponse(['distributions' => [['directory_url' => 'https://prov.test/advisories/']]]);
+            }
+            if (str_ends_with($url, '/changes.csv')) {
+                return new MockResponse(\sprintf('"2026/vde.json","%s"'."\n", $feedStamp));
+            }
+            /** @var array<string, mixed> $doc */
+            $doc = json_decode($this->csafDocument(), true, 512, \JSON_THROW_ON_ERROR);
+            $doc['document']['tracking']['status'] = $status;
+            $doc['document']['tracking']['version'] = '1.0.0';
+
+            return new MockResponse(json_encode($doc, \JSON_THROW_ON_ERROR));
+        });
+        $runner = $this->makeRunner($client);
+        $url = 'https://prov.test/advisories/2026/vde.json';
+
+        $stats = $runner->runForProvider($state, []);
+        self::assertSame([0, 0, 0], [$stats['processed'], $stats['rebuildSkipped'], $stats['failed']]);
+        $record = $this->record($url);
+        self::assertSame(CsafDocumentOutcome::Skipped, $record->getOutcome());
+        self::assertNull($record->getDocVersion(), 'A skipped draft must not vouch for its version.');
+
+        $feedStamp = '2026-12-01T10:00:00Z';
+        $status = 'interim';
+        $stats = $runner->runForProvider($this->reload(), []);
+        self::assertSame([1, 0], [$stats['processed'], $stats['rebuildSkipped']], 'Interim under the same version is read, not a rebuild.');
+        self::assertSame(CsafDocumentOutcome::NoMatch, $this->record($url)->getOutcome());
+        self::assertSame('1.0.0', $this->record($url)->getDocVersion());
+    }
+
+    public function testDocumentWithoutValidStatusFails(): void
+    {
+        $state = $this->persistState();
+        /** @var array<string, mixed> $doc */
+        $doc = json_decode($this->csafDocument(), true, 512, \JSON_THROW_ON_ERROR);
+        unset($doc['document']['tracking']['status']);
+        $client = new MockHttpClient($this->directoryResponder(['2026/broken.json'], json_encode($doc, \JSON_THROW_ON_ERROR)));
+
+        $stats = $this->makeRunner($client)->runForProvider($state, []);
+
+        self::assertSame(1, $stats['failed']);
+        $record = $this->record('https://prov.test/advisories/2026/broken.json');
+        self::assertSame(CsafDocumentOutcome::Failed, $record->getOutcome());
+        self::assertStringContainsString('tracking.status', (string) $record->getLastError());
+    }
+
+    /**
      * Feed a directory-based provider a fixed list of document paths, all answering with the same
      * body.
      *
@@ -1185,7 +1274,7 @@ final class CsafImportRunnerTest extends KernelTestCase
      * @param int $maxDocumentsPerProviderRun #98 per-provider budget; 0 disables the cap, which is
      *                                        what every test that is not about the cap itself wants
      */
-    private function makeRunner(HttpClientInterface $client, int $failureThreshold = 99, int $maxDocumentAttempts = 5, int $maxDocumentsPerProviderRun = 0, ?LoggerInterface $logger = null, ?CsafDocumentRecordRepository $records = null, bool $verifyHashes = false, bool $verifySignatures = false): CsafImportRunner
+    private function makeRunner(HttpClientInterface $client, int $failureThreshold = 99, int $maxDocumentAttempts = 5, int $maxDocumentsPerProviderRun = 0, ?LoggerInterface $logger = null, ?CsafDocumentRecordRepository $records = null, bool $verifyHashes = false, bool $verifySignatures = false, ?CsafSourceCatalog $sources = null): CsafImportRunner
     {
         $container = self::getContainer();
         /** @var CsafProviderStateRepository $stateRepo */
@@ -1223,8 +1312,10 @@ final class CsafImportRunnerTest extends KernelTestCase
             $client,
             $this->registry,
             $logger,
-            self::METADATA_URL,
-            'https://prov.test/aggregator.json',
+            $sources ?? new CsafSourceCatalog(
+                [['key' => 'bsi_wid', 'name' => 'BSI', 'url' => self::METADATA_URL, 'source' => 'bsi']],
+                [['source' => 'bsi', 'name' => 'BSI', 'url' => 'https://prov.test/aggregator.json', 'register_disabled' => false]],
+            ),
             // Retention: long enough for the fixed 2026 stamps below to stay within the horizon.
             3650,
             $maxDocumentAttempts,

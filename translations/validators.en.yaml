@@ -111,6 +111,12 @@ vulnerability:
     severity_override_reason:
         required: 'The severity differs from the source value. Please justify the different rating.'
         too_long: 'The justification may be at most 2000 characters long.'
+    occurrence:
+        status_until:
+            required_accepted: 'A risk acceptance needs a date until which it is valid.'
+            required_deferred: 'A deferral needs a date until which it holds.'
+        status_reason:
+            required: 'A risk acceptance needs a reason.'
 
 user_group:
     name:

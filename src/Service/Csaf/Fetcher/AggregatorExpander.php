@@ -21,8 +21,9 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpExceptionIn
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Reads the BSI aggregator descriptor and registers every listed Trusted Provider as
- * a CsafProviderState row. Existing rows are left untouched (idempotent).
+ * Reads an aggregator (or lister) descriptor and registers every listed provider and publisher as
+ * a CsafProviderState row (#414: one call per entry of `app.csaf.aggregators`). Existing rows are
+ * left untouched (idempotent) except for a missing `source`.
  */
 final readonly class AggregatorExpander
 {
@@ -44,9 +45,71 @@ final readonly class AggregatorExpander
     /**
      * Expand the aggregator at the given URL.
      *
+     * @param string|null $source           stored on every provider this registers (#414)
+     * @param bool        $registerDisabled new providers start Disabled (#414: CERT@VDE)
+     *
      * @return int Number of newly-registered providers
      */
-    public function expand(string $aggregatorUrl): int
+    public function expand(string $aggregatorUrl, ?string $source = null, bool $registerDisabled = false): int
+    {
+        $registered = 0;
+        $backfilled = 0;
+        foreach ($this->listProviders($aggregatorUrl) as ['metadataUrl' => $metadataUrl, 'displayName' => $displayName]) {
+            // Dedup by URL so a manually-seeded row (e.g. `siemens` via odinshield:csaf:provider-add)
+            // is not duplicated when the aggregator lists the same provider under a slugified host key.
+            $existing = $this->stateRepository->findOneBy(['providerMetadataUrl' => $metadataUrl]);
+            if (null !== $existing) {
+                // #414: rows from before 2.5.0 learn where they come from; status and everything
+                // else stay as they are. A row that already has a source (manual, another list)
+                // keeps it.
+                if (null !== $source && null === $existing->getSource()) {
+                    $existing->setSource($source);
+                    ++$backfilled;
+                }
+                continue;
+            }
+
+            $providerKey = $this->slugifyHost($metadataUrl);
+            if (null !== $this->stateRepository->find($providerKey)) {
+                $this->logger->warning('CSAF aggregator: slug collision — different URL already uses this key, skipping', [
+                    'providerKey' => $providerKey,
+                    'newMetadataUrl' => $metadataUrl,
+                ]);
+                continue;
+            }
+
+            $state = (new CsafProviderState($providerKey, $displayName, $metadataUrl))->setSource($source);
+            // #319, O8 a: a provider whose documents we cannot match (Red Hat, D9) but whose volume
+            // eats the run budget starts switched off; an operator with such inventory enables it.
+            // #414: so does every provider of an aggregator marked `register_disabled` (CERT@VDE).
+            // Only a new registration — an existing row, enabled or not, is never touched above.
+            if ($registerDisabled || \in_array($providerKey, $this->registeredDisabled, true)) {
+                $state->setStatus(CsafProviderStatus::Disabled);
+            }
+            $this->em->persist($state);
+            ++$registered;
+            $this->logger->info('CSAF aggregator: registered provider', [
+                'providerKey' => $providerKey,
+                'metadataUrl' => $metadataUrl,
+                'source' => $source,
+                'status' => $state->getStatus()->value,
+            ]);
+        }
+
+        if ($registered > 0 || $backfilled > 0) {
+            $this->em->flush();
+        }
+
+        return $registered;
+    }
+
+    /**
+     * The providers and publishers an aggregator lists, without registering anything (#446: the
+     * probe reads them too).
+     *
+     * @return list<array{metadataUrl: string, displayName: string}>
+     */
+    public function listProviders(string $aggregatorUrl): array
     {
         try {
             $response = $this->httpClient->request('GET', $aggregatorUrl, [
@@ -68,65 +131,27 @@ final readonly class AggregatorExpander
         // CSAF 2.0 §7.2: aggregator documents list Trusted Providers under `csaf_providers`.
         // `csaf_publishers` is the separate (optional) list of publishers and is merged in here
         // so a single expand() pass covers both — slugifyHost dedupes by host anyway.
-        $providers = array_merge(
+        $entries = array_merge(
             \is_array($data['csaf_providers'] ?? null) ? $data['csaf_providers'] : [],
             \is_array($data['csaf_publishers'] ?? null) ? $data['csaf_publishers'] : [],
         );
-        if ([] === $providers) {
-            return 0;
-        }
 
-        $registered = 0;
-        foreach ($providers as $entry) {
+        $providers = [];
+        foreach ($entries as $entry) {
             if (!\is_array($entry)) {
                 continue;
             }
             $metadataUrl = (string) ($entry['metadata']['url'] ?? ($entry['url'] ?? ''));
             $displayName = (string) ($entry['metadata']['publisher']['name'] ?? ($entry['name'] ?? $metadataUrl));
-            if ('' === $metadataUrl) {
-                continue;
+            if ('' !== $metadataUrl) {
+                $providers[] = ['metadataUrl' => $metadataUrl, 'displayName' => $displayName];
             }
-
-            // Dedup by URL so a manually-seeded row (e.g. `siemens` via odinshield:csaf:provider-add)
-            // is not duplicated when the aggregator lists the same provider under a slugified host key.
-            if (null !== $this->stateRepository->findOneBy(['providerMetadataUrl' => $metadataUrl])) {
-                continue;
-            }
-
-            $providerKey = $this->slugifyHost($metadataUrl);
-            if (null !== $this->stateRepository->find($providerKey)) {
-                $this->logger->warning('CSAF aggregator: slug collision — different URL already uses this key, skipping', [
-                    'providerKey' => $providerKey,
-                    'newMetadataUrl' => $metadataUrl,
-                ]);
-                continue;
-            }
-
-            $state = new CsafProviderState($providerKey, $displayName, $metadataUrl);
-            // #319, O8 a: a provider whose documents we cannot match (Red Hat, D9) but whose volume
-            // eats the run budget starts switched off; an operator with such inventory enables it.
-            // Only a new registration — an existing row, enabled or not, is never touched above.
-            $disabled = \in_array($providerKey, $this->registeredDisabled, true);
-            if ($disabled) {
-                $state->setStatus(CsafProviderStatus::Disabled);
-            }
-            $this->em->persist($state);
-            ++$registered;
-            $this->logger->info('CSAF aggregator: registered provider', [
-                'providerKey' => $providerKey,
-                'metadataUrl' => $metadataUrl,
-                'status' => $state->getStatus()->value,
-            ]);
         }
 
-        if ($registered > 0) {
-            $this->em->flush();
-        }
-
-        return $registered;
+        return $providers;
     }
 
-    private function slugifyHost(string $url): string
+    public function slugifyHost(string $url): string
     {
         $host = parse_url($url, \PHP_URL_HOST);
         if (!\is_string($host) || '' === $host) {

@@ -197,6 +197,7 @@
                         {% endif %}
                         {% if not sw.active %}<span class="badge bg-secondary-lt ms-1">{{ 'common.badge.inactive'|trans }}</span>{% endif %}
                         {% if sw.eolDate and sw.eolDate < date() %}<span class="badge bg-red-lt ms-1">{{ 'software.badge.eol'|trans }}</span>{% endif %}
+                        {% if sw.eolDate is null and with_eol_hint[sw.id] is defined %}<span class="badge bg-yellow-lt ms-1" title="{{ 'software.eol_hint.title'|trans }}">{{ 'software.badge.eol_hint'|trans }}</span>{% endif %}
                     </td>
                     <td class="text-secondary">{{ sw.vendor.name }}</td>
                     <td>

@@ -1,0 +1,54 @@
+{#
+    SPDX-FileCopyrightText: 2026 André Gommlich, www.odinshield.net
+    SPDX-License-Identifier: AGPL-3.0-or-later
+-#}
+{# #415: open "possibly no more security updates" hints, shown only while the software has no date.
+   The successor action ("Neue Version anlegen") sits right above in _detail.html.twig. #}
+{% for item in eol_hints|default([]) %}
+    {% set hint = item.hint %}
+    <div class="alert alert-warning mb-3" role="status">
+        <div class="d-flex">
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                     stroke-linejoin="round" class="icon alert-icon me-2" aria-hidden="true">
+                    <path d="M12 9v4"/>
+                    <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/>
+                    <path d="M12 16h.01"/>
+                </svg>
+            </div>
+            <div class="flex-fill">
+                <h2 class="alert-title h4">{{ 'software.eol_hint.title'|trans }}</h2>
+                <div class="text-secondary mb-2">{{ 'software.eol_hint.intro'|trans }}</div>
+                <blockquote class="mb-2 fst-italic text-body">„{{ hint.quote }}“</blockquote>
+                <div class="small text-secondary mb-2">
+                    {{ 'software.eol_hint.source'|trans({'%provider%': hint.providerKey, '%document%': hint.documentId, '%version%': hint.documentVersion}) }}
+                    {% if hint.cve %} · {{ hint.cve }}{% endif %}
+                    {% if item.vulnerability and is_granted('VULNERABILITY_VIEW', item.vulnerability) %}
+                        · <a href="{{ path('app_vulnerability_show', {'uuid': item.vulnerability.uuid}) }}" class="alert-link" data-turbo-frame="_top">{{ 'software.eol_hint.to_vulnerability'|trans }}</a>
+                    {% endif %}
+                    {% if hint.sourceUrl %}
+                        · <a href="{{ hint.sourceUrl }}" class="alert-link" target="_blank" rel="noopener noreferrer">{{ 'software.eol_hint.to_advisory'|trans }}</a>
+                    {% endif %}
+                </div>
+                {% if is_granted('SOFTWARE_MODIFY', software) %}
+                    <div class="d-flex flex-wrap gap-2 align-items-start">
+                        <a href="{{ path('app_software_edit', {'uuid': software.uuid, 'return_to': 'show'}|merge(return_params ?? {})) }}" class="btn btn-sm btn-warning" data-turbo-frame="_top">
+                            {{ 'software.eol_hint.action.set_date'|trans }}
+                        </a>
+                        <form method="post" action="{{ path('app_software_eol_hint_dismiss', {'uuid': software.uuid, 'hint': hint.uuid}) }}" class="d-flex flex-wrap gap-2 align-items-start" data-turbo-frame="_top">
+                            <input type="hidden" name="_token" value="{{ csrf_token('eol-hint-dismiss' ~ hint.uuid) }}">
+                            {% for key, value in return_params ?? {} %}
+                                <input type="hidden" name="{{ key }}" value="{{ value }}">
+                            {% endfor %}
+                            <label class="visually-hidden" for="eol-hint-reason-{{ hint.uuid }}">{{ 'software.eol_hint.dismiss_reason'|trans }}</label>
+                            <input type="text" class="form-control form-control-sm w-auto" id="eol-hint-reason-{{ hint.uuid }}" name="reason" required maxlength="500"
+                                   placeholder="{{ 'software.eol_hint.dismiss_reason'|trans }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">{{ 'software.eol_hint.action.dismiss'|trans }}</button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endfor %}

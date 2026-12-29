@@ -46,7 +46,7 @@ Nicht jede Schwachstelle braucht heute Aufmerksamkeit. Folgen Sie diesem Pfad, u
         <div class="manual-step-number">3</div>
         <h3 class="manual-step-title">Fälligkeitsdaten</h3>
         <div class="manual-step-content">
-            Behalten Sie das <strong>Fälligkeitsdatum</strong> der Einträge im Blick, die Sie selbst planen – das Datum, das als Ziel für die Behebung eingetragen ist. Die Liste zeigt es nicht an; Sie sehen es in der Detailansicht der Schwachstelle.
+            Klicken Sie im Dashboard auf die rechte Zahl der Karte <strong>Überfällig</strong>. Sie sehen dann Ihre eigenen Einträge, deren Fälligkeitsdatum überschritten ist. In der Liste erkennen Sie sie am Kennzeichen <strong>Überfällig</strong> neben dem Status; das Datum selbst steht in der Detailansicht.
         </div>
     </div>
 </div>

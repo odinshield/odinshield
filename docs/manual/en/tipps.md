@@ -46,7 +46,7 @@ Not every vulnerability needs attention today. Follow this path to achieve the g
         <div class="manual-step-number">3</div>
         <h3 class="manual-step-title">Due Dates</h3>
         <div class="manual-step-content">
-            Keep an eye on the <strong>due date</strong> of the entries you plan yourself – the date entered as the target for remediation. The list does not show it; you see it in the vulnerability's detail view.
+            On the dashboard, click the right-hand number on the <strong>Overdue</strong> card. You see your own entries whose due date has passed. In the list they carry the <strong>Overdue</strong> marker next to the status; the date itself is in the detail view.
         </div>
     </div>
 </div>

@@ -12,6 +12,7 @@ namespace App\Repository;
 use App\Entity\Software;
 use App\Entity\User;
 use App\Enum\MaintenanceSource;
+use App\Enum\SoftwareEolHintStatus;
 use App\Enum\VulnerabilitySeverity;
 use App\Enum\VulnerabilityStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -101,6 +102,34 @@ class SoftwareRepository extends ServiceEntityRepository
             ->andWhere('s.eolDate <= :threshold')
             ->setParameter('threshold', $threshold)
             ->orderBy('s.eolDate', \SortDirection::Ascending)
+            ->setMaxResults($limit);
+
+        if (null !== $responsibleUser) {
+            $qb->andWhere('s.responsibleUser = :user')
+                ->setParameter('user', $responsibleUser);
+        }
+
+        return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * #415: active software without an end-of-security-updates date that carries an open "possibly
+     * no more security updates" hint — counted apart from software with a date on the dashboard.
+     * `$responsibleUser` narrows like {@see findEndOfSupportWithin()}.
+     *
+     * @return list<Software>
+     */
+    public function findWithOpenEolHint(?User $responsibleUser = null, int $limit = 10): array
+    {
+        $qb = $this->createQueryBuilder('s')
+            ->leftJoin('s.vendor', 'v')->addSelect('v')
+            ->andWhere('s.active = true')
+            ->andWhere('s.eolDate IS NULL')
+            ->andWhere('EXISTS (SELECT 1 FROM App\Entity\SoftwareEolHint h WHERE h.software = s AND h.status = :open)')
+            ->setParameter('open', SoftwareEolHintStatus::Open)
+            ->orderBy('v.name', \SortDirection::Ascending)
+            ->addOrderBy('s.name', \SortDirection::Ascending)
+            ->addOrderBy('s.version', \SortDirection::Ascending)
             ->setMaxResults($limit);
 
         if (null !== $responsibleUser) {

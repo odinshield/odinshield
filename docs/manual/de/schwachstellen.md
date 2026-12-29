@@ -74,9 +74,9 @@ Beide dürfen sich unterscheiden – und das ist Absicht: Dieselbe Lücke kann a
 | **Offen** | Betrifft die Gruppe, noch nichts unternommen. |
 | **In Bearbeitung** | Die Behebung auf dieser Gruppe läuft. |
 | **Behoben** | Technisch gelöst (Patch oder Workaround wirksam). |
-| **Risiko akzeptiert** | Bewusst getragenes Risiko, kein Fix geplant. |
+| **Risiko akzeptiert** | Bewusst getragenes Risiko, kein Fix geplant – befristet und begründet. |
 | **Nicht betroffen** | Geprüft – diese Gruppe ist nicht verwundbar. |
-| **Zurückgestellt** | Behandlung bewusst verschoben (z. B. Wartungsfenster). |
+| **Zurückgestellt** | Behandlung bis zu einem Datum verschoben (z. B. Wartungsfenster). |
 
 **Status der Schwachstelle** (Gesamtbefund):
 
@@ -106,6 +106,25 @@ Zwei Auswirkungen, die Sie kennen sollten:
 - Ein nicht betroffenes Vorkommen zählt **nicht** als behoben (die Anzeige „x von y behoben" ignoriert es), verhindert aber auch nicht den Abschluss der Schwachstelle.
 
 Nutzen Sie das Notizfeld des Vorkommens für die Begründung – zum Beispiel „Modul nicht einkompiliert" oder „Feature auf diesen Hosts deaktiviert". Das ist der eigentliche Nachweis.
+
+### Risikoakzeptanz und Zurückstellung befristen
+
+Eine Risikoakzeptanz gilt nicht für immer, und eine Zurückstellung braucht ein Ende. Setzen Sie ein Vorkommen auf **Risiko akzeptiert** oder **Zurückgestellt**, verlangt der Dialog deshalb zusätzliche Angaben:
+
+| Status | **Gültig bis / zurückgestellt bis** | **Begründung** |
+|---|---|---|
+| **Risiko akzeptiert** | Pflicht | Pflicht |
+| **Zurückgestellt** | Pflicht | freiwillig |
+
+Fehlt eine Pflichtangabe, bleibt der Dialog offen und nennt das fehlende Feld. Ihre übrigen Eingaben bleiben erhalten. Wechselt das Vorkommen später in einen anderen Status, leert OdinShield beide Felder. Die früheren Werte bleiben in der **Historie** sichtbar.
+
+So läuft die Wiedervorlage:
+
+1. **Erinnern:** Das Dashboard listet unter **Akzeptanz läuft ab / Zurückstellung endet** jedes Vorkommen, dessen Datum abgelaufen ist oder innerhalb der nächsten **30 Tage** endet. Der ISB sieht alle Einträge. Alle anderen sehen die Schwachstellen, für die sie selbst verantwortlich sind, und das Widget nur dann, wenn es dort etwas gibt.
+2. **Prüfen:** Steht neben einem Eintrag **Aktiv ausgenutzt**, wurde die Lücke inzwischen als ausgenutzt gemeldet. Die ursprüngliche Begründung trägt dann meist nicht mehr.
+3. **Entscheiden:** Öffnen Sie die Schwachstelle über den Eintrag. Im Reiter **Betroffene Asset-Gruppen** setzen Sie für die Gruppe ein neues Datum mit neuer Begründung (verlängern) oder wählen einen anderen Status, etwa **In Bearbeitung** (wieder öffnen).
+
+Läuft ein Datum ab, ändert OdinShield **nichts von selbst**: kein Statuswechsel, keine Mail. Der Eintrag bleibt im Widget, bis ein Mensch entschieden hat. Akzeptanzen und Zurückstellungen aus der Zeit vor dieser Funktion haben kein Datum. Sie erscheinen im Widget als **Ohne Ablaufdatum**, bis jemand eines einträgt. Die 30 Tage sind ein Wert ab Werk; der Betreiber Ihrer Installation kann einen anderen Zeitraum festlegen.
 
 ## Betroffene Asset-Gruppen wählen: zwei Wege
 
@@ -146,7 +165,22 @@ Jede Schwachstelle braucht eine verantwortliche Person, die die Behebung treibt.
 - **Zuweisung:** Sie können eine Person direkt beim Erfassen oder später per Dropdown zuweisen.
 - **Benachrichtigung:** Die zugewiesene Person erhält (bei aktiver Einstellung) eine E-Mail und sieht den Zähler in der **Glocke** (Topbar).
 - **Auto-Zuweisung:** Bleibt das Feld leer, werden Sie automatisch selbst als Verantwortlicher eingetragen.
-- **Fälligkeitsdatum:** Das optionale Datum, bis zu dem die Behebung abgeschlossen sein soll. Sie tragen es im Formular ein und sehen es in der Detailansicht. OdinShield löst daran keine Automatik aus – kein Statuswechsel, keine Erinnerung –, es ist Ihre Planungsgröße für die tägliche Priorisierung (siehe [Tipps](tipps)). In der Schwachstellen-Liste erscheint das Datum nicht als Spalte.
+- **Fälligkeitsdatum:** Das Datum, bis zu dem die Behebung abgeschlossen sein soll. Wie OdinShield es vorbelegt und wann ein Eintrag überfällig ist, steht im folgenden Abschnitt.
+
+### Fälligkeitsdatum und Überfälligkeit
+
+Lassen Sie das Feld **Fälligkeitsdatum** beim Anlegen leer, belegt OdinShield es vor: **Entdeckt am** plus die Behebungsfrist des Risikobands. Der CSAF-Import belegt das Datum auf dieselbe Weise vor, wenn er einen Eintrag neu anlegt. Danach ändert es nur noch ein Mensch. Ein späterer Import-Lauf verschiebt es nicht, auch nicht, wenn sich das Risikoband ändert. Einträge, die vor dieser Funktion angelegt wurden, erhalten kein Datum nachträglich. Tragen Sie es bei Bedarf selbst ein.
+
+| Risikoband | Behebungsfrist ab Werk |
+|---|---|
+| Kritisch | 7 Tage |
+| Hoch | 30 Tage |
+| Mittel | 90 Tage |
+| Niedrig | 180 Tage |
+
+Der Betreiber Ihrer Installation kann andere Fristen festlegen. In der Anwendung selbst lassen sie sich nicht einstellen.
+
+> **Hinweis:** Eine Schwachstelle ist **überfällig**, wenn ihr Fälligkeitsdatum vor heute liegt und ihr Status **Offen**, **In Bearbeitung** oder **Zurückgestellt** ist. Am Fälligkeitstag selbst ist sie noch nicht überfällig, und **Behoben** zählt nie dazu. In der Liste trägt sie das Kennzeichen **Überfällig** neben dem Status, das Dashboard zählt sie in der Karte **Überfällig**. Einen Statuswechsel oder eine Erinnerungsmail löst das Datum nicht aus. In der Liste erscheint es nicht als Spalte; Sie sehen es in der Detailansicht.
 
 ## Das effektive Risiko verstehen
 
@@ -192,7 +226,7 @@ Ihr eigener Text gehört in das Feld **Beschreibung** im Reiter *Details*. Kein 
 
 Der Reiter erscheint nur, wenn zu dem Eintrag Importdaten vorliegen. Rein manuell gepflegte Schwachstellen haben ihn nicht.
 
-> **Der Import setzt nie selbst auf „Behoben".** Meldet ein Advisory, dass für Ihr Produkt ein Fix vorliegt, erhält der Eintrag das Kennzeichen **Sicherheitspatch verfügbar** und – bei einem bereits bestehenden Eintrag – einen Hinweis im Feld **Kommentar zur Behebung** – der Status bleibt unverändert. Ob der Patch tatsächlich eingespielt ist, bestätigt immer ein Mensch. Unberührt bleiben Status, Beschreibung, Verantwortliche, Fälligkeitsdatum und Behebungspriorität. In zwei Feldern schreibt allerdings der **CSAF-Import** mit: Den Fix-Hinweis hängt er an **Kommentar zur Behebung** an, und sobald eine neue Advisory-Version erscheint, stellt er einen Block vor Ihren Text in **Minderung**. Ihr eigener Eintrag bleibt erhalten, rutscht dort aber nach unten. Der Fix-Hinweis ist englisch („Fix available per advisory …"); der Minderungs-Block trägt eine deutsche Kopfzeile („--- CSAF-Update … ---") und darunter den Originaltext des Advisories, meist englisch. Übersetzt wird nichts. Der Fix-Hinweis nennt die Version, ab der das Advisory das Produkt als behoben führt („fixed from 7.6.4").
+> **Der Import setzt nie selbst auf „Behoben".** Meldet ein Advisory, dass für Ihr Produkt ein Fix vorliegt, erhält der Eintrag das Kennzeichen **Sicherheitspatch verfügbar** und – bei einem bereits bestehenden Eintrag – einen Hinweis im Feld **Kommentar zur Behebung** – der Status bleibt unverändert. Ob der Patch tatsächlich eingespielt ist, bestätigt immer ein Mensch. Unberührt bleiben Status, Beschreibung, Verantwortliche, Fälligkeitsdatum und Behebungspriorität – ein Fälligkeitsdatum setzt der Import nur, wenn er den Eintrag neu anlegt. In zwei Feldern schreibt allerdings der **CSAF-Import** mit: Den Fix-Hinweis hängt er an **Kommentar zur Behebung** an, und sobald eine neue Advisory-Version erscheint, stellt er einen Block vor Ihren Text in **Minderung**. Ihr eigener Eintrag bleibt erhalten, rutscht dort aber nach unten. Der Fix-Hinweis ist englisch („Fix available per advisory …"); der Minderungs-Block trägt eine deutsche Kopfzeile („--- CSAF-Update … ---") und darunter den Originaltext des Advisories, meist englisch. Übersetzt wird nichts. Der Fix-Hinweis nennt die Version, ab der das Advisory das Produkt als behoben führt („fixed from 7.6.4"). Plant der Hersteller keinen Fix, weil das Produkt abgekündigt ist, steht das als „No fix planned: …“ in der Minderung. Zusätzlich erhält die Software den Hinweis „Vermutlich keine Sicherheitsupdates mehr“ – siehe [Inventar pflegen](inventar).
 >
 > **Der Hersteller korrigiert sich:** Führt eine neue Advisory-Version Ihre Software als *nicht betroffen* und bei keiner Lücke dieser Version mehr als betroffen? Dann hängt der Import einen englischen Hinweis („Vendor reports not affected per advisory …") an **Kommentar zur Behebung** an, einmal je Advisory-Version – aber nur bei noch nicht abgeschlossenen Einträgen (nicht bei **Behoben**, **Risiko akzeptiert** oder **Geschlossen**) und nur, wenn das korrigierte Advisory die Import-Schwelle erreicht (Standard: Schweregrad **Mittel**). Status, Vorkommen und Software-Zuordnung bleiben, geschlossen wird nichts automatisch. Prüfen Sie, ob die Entwarnung für Ihre Umgebung gilt, und setzen Sie die betroffenen Vorkommen dann selbst auf **Nicht betroffen**. Sind alle Vorkommen erledigt, kann der ISB den Eintrag schließen. Ein Advisory, das Ihre Software nur als nicht betroffen führt, legt nie einen Eintrag an.
 
@@ -221,8 +255,10 @@ Nutzen Sie die Listenansicht, um sich auf das Wesentliche zu konzentrieren:
 - **EPSS und aktive Ausnutzung:** In der Spalte **CVE-ID** steht unter der CVE der **EPSS**-Wert in Prozent. Ein Sternchen (\*) hinter dem Wert bedeutet: Der Eintrag bündelt mehrere CVEs, angezeigt wird der höchste EPSS-Wert unter ihnen. Wenn Sie mit der Maus auf den Wert zeigen, nennt ein Hinweis die Anzahl der CVEs. Alle CVEs finden Sie in der Detailansicht unter **Gebündelte CVE-IDs**. Ein Flammen-Symbol neben dem **effektiven Risiko** bedeutet **Aktiv ausgenutzt** – auch bei Einträgen ohne CVE. Auf schmalen Bildschirmen ist die Spalte **CVE-ID** ausgeblendet; die Filter funktionieren trotzdem.
   - **Sortieren:** Klicken Sie im Spaltenkopf auf **EPSS**. Der erste Klick sortiert aufsteigend, ein zweiter zeigt die höchsten Werte oben. Einträge ohne EPSS stehen in beiden Richtungen am Ende.
   - **Filtern:** Wählen Sie im Filter **Ausnutzung: alle** den Eintrag **Aktiv ausgenutzt**. Im Filter **EPSS: alle** wählen Sie einen Mindestwert (**EPSS ab 1 %**, **EPSS ab 10 %**, **EPSS ab 50 %**). Beide lassen sich mit den übrigen Filtern kombinieren.
+- **Überfällige Einträge:** Wählen Sie im Filter **Fälligkeit: alle** den Eintrag **Überfällig**. Die Liste zeigt dann nur überfällige Schwachstellen (siehe Abschnitt „Fälligkeitsdatum und Überfälligkeit“ oben). Die linke Zahl der Dashboard-Karte **Überfällig** führt in diese Ansicht, die rechte zusätzlich gefiltert auf **Mir zugewiesen**.
 - **Spaltenbreiten:** Ab 1200 Pixeln Bildschirmbreite ziehen Sie den rechten Rand eines Spaltenkopfs, um die Spalte breiter oder schmaler zu machen. Per Tastatur setzen Sie den Fokus auf den Ziehgriff und drücken Pfeil links oder Pfeil rechts. OdinShield merkt sich die Breiten in diesem Browser – auch nach dem Abmelden und auch für andere Konten, die sich dort anmelden. Sobald Sie eine Breite geändert haben, erscheint neben der Auswahl der Einträge pro Seite die Schaltfläche **Spaltenbreiten zurücksetzen**. Ist die Tabelle breiter als der Bildschirm, können Sie sie auch über den Scrollbalken direkt über dem Tabellenkopf seitlich verschieben.
 - **Filter-Links:** Alle Filter werden in der URL gespeichert. Kopieren Sie die Browser-URL, um eine gefilterte Ansicht mit Kollegen zu teilen.
+- **CSV-Export:** Unter der Tabelle steht **CSV-Export** mit der Zahl der Einträge. Die Datei enthält die gesamte gefilterte Liste, nicht nur die angezeigte Seite, in derselben Sortierung. Sie enthält nur Einträge, die Sie selbst sehen dürfen. Die Spalten: Nr., Titel, CVE-ID, Schweregrad, effektives Risiko und Risikoband, EPSS, aktive Ausnutzung, Status, Verantwortlicher, Software, Asset-Gruppen, Entdeckt am, Fälligkeitsdatum, Sicherheitspatch verfügbar und ein Link zur Detailansicht. Freitextfelder (Beschreibung, Kommentar zur Behebung, Minderung) enthält die Datei nicht, damit interne Notizen nicht nebenbei weitergegeben werden. Die Datei öffnet sich direkt in Excel oder LibreOffice. Jeder Export wird mit Ihrem Benutzernamen, den Filtern und der Zeilenzahl protokolliert.
 - **Volltextsuche:** Die Suche erfasst **Titel**, **CVE-ID**, Ihre eigene **Beschreibung**, **Minderung** und **Kommentar zur Behebung** – und zusätzlich den importierten Advisory-Text. Ein Produktname oder eine Formulierung aus der Meldung führt Sie also direkt zum Eintrag.
 - **Suche nach Nummer:** Die Spalte **Nr.** ist die Kurzreferenz für E-Mail und Telefon. Geben Sie die Nummer mit `#` ins Suchfeld ein, etwa `#412`: Der Eintrag mit dieser Nummer steht dann ganz oben. Ohne `#` findet die Suche zusätzlich Einträge, deren Text die Ziffern enthält, etwa eine CVE-ID. Andere gesetzte Filter, etwa der Status, gelten weiter – setzen Sie sie zurück, wenn der Eintrag fehlt. Wie bei jeder Suche erscheinen nur Einträge, die Sie sehen dürfen. Dieselbe Nummer steht in der Detailansicht vor dem Titel.
 
@@ -259,7 +295,7 @@ So gehen Sie vor:
 
 1. **Auswählen:** Haken Sie in der Liste die gewünschten Zeilen an – oder nutzen Sie die Checkbox im Tabellenkopf, um **alle Einträge der aktuellen Seite** zu wählen. Die Auswahl ist seitengebunden und wird beim Filtern, Sortieren oder Seitenwechsel zurückgesetzt.
 2. **Aktionsleiste:** Sobald mindestens eine Zeile markiert ist, erscheint oben eine Leiste mit der Anzahl. Über **Leeren** verwerfen Sie die Auswahl, über **Status setzen** öffnen Sie den Dialog.
-3. **Zielstatus wählen:** Legen Sie fest, welchen Status die noch nicht erledigten Vorkommen (**Offen**, **In Bearbeitung**, **Zurückgestellt**) erhalten. Jede Option nennt auch die Folge für die Schwachstelle selbst, zum Beispiel „Behoben – Schwachstelle wird geschlossen". Der Einleitungssatz des Dialogs passt sich der Auswahl an. Optional ergänzen Sie einen **Kommentar**. OdinShield hängt ihn an das Feld **Kommentar zur Behebung** an und setzt Datum, Ihren Namen und Ihren Benutzernamen davor, etwa `[2026-10-24] Erika Muster (emuster): …`.
+3. **Zielstatus wählen:** Legen Sie fest, welchen Status die noch nicht erledigten Vorkommen (**Offen**, **In Bearbeitung**, **Zurückgestellt**) erhalten. Jede Option nennt auch die Folge für die Schwachstelle selbst, zum Beispiel „Behoben – Schwachstelle wird geschlossen". Der Einleitungssatz des Dialogs passt sich der Auswahl an. Für **Risiko akzeptiert** und **Zurückgestellt** tragen Sie ein Datum unter **Gültig bis / zurückgestellt bis** ein. Es gilt für alle Vorkommen, die die Aktion ändert. Einen **Kommentar** können Sie immer ergänzen, für **Risiko akzeptiert** ist er Pflicht und wird zugleich die Begründung an jeder betroffenen Asset-Gruppe (siehe „Risikoakzeptanz und Zurückstellung befristen“ oben). OdinShield hängt ihn an das Feld **Kommentar zur Behebung** an und setzt Datum, Ihren Namen und Ihren Benutzernamen davor, etwa `[2026-10-24] Erika Muster (emuster): …`.
 4. **Übernehmen:** Die betroffenen Zeilen aktualisieren sich direkt. Die Ergebnismeldung nennt drei Zahlen: **aktualisiert** (erfolgreich gesetzt), **übersprungen** (z. B. bereits geschlossen) und **mit Konflikt** (jemand hat den Eintrag zwischenzeitlich geändert – diese bleiben unverändert und können erneut bearbeitet werden).
 
 Der gewählte Zielstatus steuert beide Ebenen:

@@ -92,7 +92,10 @@ final readonly class VersionRange
             return self::all($raw);
         }
 
-        if (1 === preg_match('~^vers:[^/]*/(.*)$~i', $raw, $m)) {
+        // #444: vendor spellings (`FW11`, `04.07.01 (70)`) first; `raw` keeps the published text.
+        $text = VersionNotation::normalise($raw);
+
+        if (1 === preg_match('~^vers:[^/]*/(.*)$~i', $text, $m)) {
             $body = trim($m[1]);
             if ('' === $body || '*' === $body) {
                 return self::all($raw);
@@ -101,7 +104,7 @@ final readonly class VersionRange
             return self::fromVers($body, $raw);
         }
 
-        $body = str_replace(['≤', '≥'], ['<=', '>='], $raw);
+        $body = str_replace(['≤', '≥'], ['<=', '>='], $text);
 
         if (preg_match_all(self::CONSTRAINT_PATTERN, $body, $matches, \PREG_SET_ORDER) > 0) {
             $constraints = [];

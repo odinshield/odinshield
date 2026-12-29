@@ -7,16 +7,17 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace App\Tests\Unit\Audit;
+namespace App\Tests\Unit\Export;
 
-use App\Audit\AuditCsvExporter;
+use App\Export\SafeCsv;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * SEC-017 / #194: every cell a spreadsheet could read as a formula gets an apostrophe prefix.
+ * SEC-017 / #194: every cell a spreadsheet could read as a formula gets an apostrophe prefix —
+ * in the audit export and the vulnerability list export (#387) alike.
  */
-final class AuditCsvExporterNeutraliseTest extends TestCase
+final class SafeCsvTest extends TestCase
 {
     /**
      * @return iterable<string, array{string}>
@@ -36,7 +37,7 @@ final class AuditCsvExporterNeutraliseTest extends TestCase
     #[DataProvider('triggers')]
     public function testFormulaTriggerIsPrefixed(string $value): void
     {
-        self::assertSame("'".$value, AuditCsvExporter::neutralise($value));
+        self::assertSame("'".$value, SafeCsv::neutralise($value));
     }
 
     /**
@@ -54,6 +55,6 @@ final class AuditCsvExporterNeutraliseTest extends TestCase
     #[DataProvider('harmless')]
     public function testHarmlessValueIsUnchanged(string $value): void
     {
-        self::assertSame($value, AuditCsvExporter::neutralise($value));
+        self::assertSame($value, SafeCsv::neutralise($value));
     }
 }

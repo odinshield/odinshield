@@ -23,7 +23,7 @@ namespace App\Enum;
  *
  * Not evaluated:
  * - Rebuild: re-published without a content change (same `tracking.version`, #355; or #98).
- * - Skipped: deliberately not imported (not final).
+ * - Skipped: deliberately not imported (a draft; until #443 also every `interim` document).
  * - Failed: download or parse failed; retried until the attempt limit is reached.
  */
 enum CsafDocumentOutcome: string

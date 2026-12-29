@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Export\SafeCsv;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -23,11 +24,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class AuditCsvExporter
 {
-    private const string DELIMITER = ';';
-
-    /** Excel only recognises UTF-8 in a CSV when the file starts with a byte-order mark. */
-    private const string BOM = "\u{FEFF}";
-
     public function __construct(
         private readonly AuditTimelineReader $reader,
         private readonly AuditLabelResolver $labelResolver,
@@ -46,7 +42,7 @@ final class AuditCsvExporter
      */
     public function write($handle, AuditTimelineFilter $filter, string $locale): void
     {
-        fwrite($handle, self::BOM);
+        fwrite($handle, SafeCsv::BOM);
         $this->put($handle, [
             $this->translator->trans('audit_timeline.col.time', locale: $locale),
             $this->translator->trans('audit_timeline.col.object_type', locale: $locale),
@@ -170,26 +166,6 @@ final class AuditCsvExporter
      */
     private function put($handle, array $row): void
     {
-        fputcsv($handle, array_map(self::neutralise(...), $row), self::DELIMITER, '"', '');
-    }
-
-    /**
-     * SEC-017: A cell starting with `=`, `+`, `-` or `@` is a formula to a spreadsheet, and the
-     * audit trail carries attacker-influenced text (advisory titles, product names). Prefix those
-     * with an apostrophe so the value is shown, never evaluated. OWASP adds a leading TAB and CR
-     * (#194); and since some spreadsheets trim leading whitespace before parsing, a formula
-     * character behind blanks or line breaks counts as well.
-     */
-    public static function neutralise(string $value): string
-    {
-        if ('' === $value) {
-            return $value;
-        }
-
-        $firstVisible = ltrim($value, " \t\r\n");
-        $triggers = str_contains("=+-@\t\r", $value[0])
-            || ('' !== $firstVisible && str_contains('=+-@', $firstVisible[0]));
-
-        return $triggers ? "'".$value : $value;
+        SafeCsv::put($handle, $row);
     }
 }

@@ -82,7 +82,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-6 col-lg-4">
+    <div class="col-md-6 col-lg-3">
         <div class="card">
             <div class="card-body">
                 <div class="subheader">{{ 'dashboard.card.open_vulnerabilities'|trans }}</div>
@@ -103,7 +103,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-6 col-lg-4">
+    <div class="col-md-6 col-lg-3">
         <div class="card border-start border-2 border-danger">
             <div class="card-body">
                 <div class="subheader">{{ 'dashboard.card.critical'|trans }}</div>
@@ -126,7 +126,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-6 col-lg-4">
+    <div class="col-md-6 col-lg-3">
         <div class="card border-start border-2 border-warning">
             <div class="card-body">
                 <div class="subheader">{{ 'dashboard.card.in_progress'|trans }}</div>
@@ -141,6 +141,29 @@
                         <a href="{{ path('app_vulnerability_index', {status: 'in_progress', assignee: 'me'}) }}" class="text-reset text-decoration-none d-block">
                             <div class="text-muted small">{{ 'dashboard.scope.mine'|trans }}</div>
                             <div class="h1 mb-0 text-warning">{{ in_progress_mine }}</div>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {# #385: same split as the cards before it — global left, strictly assigned to me right. The
+       list explains an empty page (#67), so the global link is safe for everyone. #}
+    <div class="col-md-6 col-lg-3">
+        <div class="card border-start border-2 border-orange">
+            <div class="card-body">
+                <div class="subheader">{{ 'dashboard.card.overdue'|trans }}</div>
+                <div class="row mt-2">
+                    <div class="col-6 border-end">
+                        <a href="{{ path('app_vulnerability_index', {overdue: 'yes'}) }}" class="text-reset text-decoration-none d-block">
+                            <div class="text-muted small">{{ 'dashboard.scope.global'|trans }}</div>
+                            <div class="h1 mb-0 text-orange">{{ overdue_total }}</div>
+                        </a>
+                    </div>
+                    <div class="col-6">
+                        <a href="{{ path('app_vulnerability_index', {overdue: 'yes', assignee: 'me'}) }}" class="text-reset text-decoration-none d-block">
+                            <div class="text-muted small">{{ 'dashboard.scope.mine'|trans }}</div>
+                            <div class="h1 mb-0 text-orange">{{ overdue_mine }}</div>
                         </a>
                     </div>
                 </div>
@@ -182,6 +205,33 @@
                 </ul>
             {% else %}
                 <div class="card-body text-secondary">{{ 'dashboard.widget.eos_empty'|trans }}</div>
+            {% endif %}
+            {% if eol_hint_total > 0 %}
+                {# #415: no date yet — an advisory says "obsolete"; a hint, counted apart from the dated rows. #}
+                <div class="card-body border-top py-2">
+                    <h3 class="card-title h4 mb-0">{{ 'dashboard.widget.eol_hint'|trans({'%count%': eol_hint_total}) }}</h3>
+                    <div class="text-muted small">{{ 'dashboard.widget.eol_hint_note'|trans }}</div>
+                </div>
+                <ul class="list-group list-group-flush">
+                    {% for sw in eol_hint_software %}
+                        <li class="list-group-item">
+                            <div class="d-flex align-items-center">
+                                <div>
+                                    {% if is_granted('SOFTWARE_VIEW', sw) %}
+                                        <a href="{{ path('app_software_show', {'uuid': sw.uuid}) }}" class="text-reset">
+                                            <strong>{{ sw.vendor.name }}</strong> — {{ sw.name }} {{ sw.version }}
+                                        </a>
+                                    {% else %}
+                                        <strong>{{ sw.vendor.name }}</strong> — {{ sw.name }} {{ sw.version }}
+                                    {% endif %}
+                                </div>
+                                <div class="ms-auto">
+                                    <span class="badge bg-yellow-lt">{{ 'software.badge.eol_hint'|trans }}</span>
+                                </div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
             {% endif %}
         </div>
     </div>
@@ -227,6 +277,63 @@
                 </ul>
             {% else %}
                 <div class="card-body text-secondary">{{ 'dashboard.widget.review_overdue_empty'|trans }}</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+    {# #386: visibility and scope are decided in DashboardController — ISB everything, everyone else
+       their own entries and only when there are any. #}
+    {% if show_review_widget %}
+    <div class="col-md-6 align-self-start">
+        <div class="card" id="status-review">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">{{ 'dashboard.widget.status_review'|trans }}</h2>
+                    <div class="card-subtitle text-muted small">{{ 'dashboard.widget.status_review_note'|trans({'%days%': review_warn_days}) }}</div>
+                </div>
+                {% if review_due_total > review_due|length %}
+                    <div class="card-actions text-muted small">{{ 'dashboard.widget.status_review_more'|trans({'%shown%': review_due|length, '%total%': review_due_total}) }}</div>
+                {% endif %}
+            </div>
+            {% if review_due|length > 0 %}
+                <ul class="list-group list-group-flush">
+                    {% for occ in review_due %}
+                        {% set _vuln = occ.vulnerability %}
+                        {% set _until = occ.statusUntil %}
+                        <li class="list-group-item">
+                            <div class="d-flex align-items-start gap-2">
+                                <div class="text-truncate">
+                                    {% if is_granted('VULNERABILITY_VIEW', _vuln) %}
+                                        <a href="{{ path('app_vulnerability_show', {'uuid': _vuln.uuid, 'activeTab': 'occurrences'}) }}" class="text-reset">
+                                            <strong>#{{ _vuln.id }}</strong> <span class="status-review-title">{{ _vuln.title }}</span>
+                                        </a>
+                                    {% else %}
+                                        <strong>#{{ _vuln.id }}</strong> <span class="status-review-title">{{ _vuln.title }}</span>
+                                    {% endif %}
+                                    <div class="text-muted small">
+                                        {{ occ.assetGroup.name }} · {{ ('vulnerability_status.' ~ occ.status.value)|trans }}
+                                    </div>
+                                </div>
+                                <div class="ms-auto d-flex flex-column align-items-end gap-1 text-nowrap">
+                                    {% if _until is null %}
+                                        <span class="badge bg-secondary-lt">{{ 'dashboard.widget.status_review_no_date'|trans }}</span>
+                                    {% elseif _until < today %}
+                                        <span class="badge bg-danger-lt">{{ 'dashboard.widget.status_review_expired'|trans({'%date%': _until|format_datetime(dateFormat='short', timeFormat='none')}) }}</span>
+                                    {% else %}
+                                        <span class="badge bg-warning-lt">{{ 'dashboard.widget.status_review_until'|trans({'%date%': _until|format_datetime(dateFormat='short', timeFormat='none')}) }}</span>
+                                    {% endif %}
+                                    {# An accepted risk that has since landed on the KEV list is the case
+                                       the review exists for — say it in words, not only in colour. #}
+                                    {% if _vuln.isActivelyExploited %}
+                                        <span class="badge bg-red-lt">{{ 'vulnerability.list.exploited'|trans }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="card-body text-secondary">{{ 'dashboard.widget.status_review_empty'|trans }}</div>
             {% endif %}
         </div>
     </div>

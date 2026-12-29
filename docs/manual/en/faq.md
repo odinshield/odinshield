@@ -139,6 +139,20 @@ Answers to common questions about your daily work with OdinShield.
     </div>
 </details>
 
+<details id="csaf-sources">
+    <summary>Where do the CSAF sources come from, and why are the CERT@VDE vendors disabled?</summary>
+    <div>
+        <p>On every import run OdinShield reads two directories of CSAF providers and adds new providers as sources by itself. Under <strong>System → Import Status</strong> (administrator only), every source shows its origin below its name and key.</p>
+        <ul>
+            <li><strong>Origin: BSI</strong> – the providers the BSI lists, such as Siemens, Schneider Electric, ABB and SICK, plus the BSI's own warning and information service. They are enabled right away – except Red Hat, which is also added disabled.</li>
+            <li><strong>Origin: CERT@VDE</strong> – around 40 automation (OT) vendors, such as Phoenix Contact, WAGO, Beckhoff, Festo, Pilz and CODESYS. They are added <strong>disabled</strong>, because an installation usually needs only a few of them.</li>
+            <li><strong>Origin: added by hand</strong> – sources your system administration created with <code>odinshield:csaf:provider-add</code>.</li>
+        </ul>
+        <p>The import status lists disabled sources collapsed below the active ones, behind <strong>Show … disabled sources</strong>.</p>
+        <p>If products of a CERT@VDE vendor are in your inventory, ask your system administration to enable that source: <code>odinshield:csaf:provider-toggle enable &lt;key&gt;</code>. The source's first run catches up on the advisories of the last 90 days.</p>
+    </div>
+</details>
+
 ## General
 
 <details id="legal">

@@ -16,7 +16,7 @@ ODINSHIELD_VERSION = $(shell cat VERSION 2>/dev/null || echo 0.0.0-dev)
 FRANKENPHP_VERSION = 1.14.2-php8.5
 # Multi-arch index digest of that tag (#198) — the digest decides what gets built. After a version
 # bump run `make digests-update`; make release refreshes it (and the Dockerfile's other base images).
-FRANKENPHP_DIGEST = sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c
+FRANKENPHP_DIGEST = sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93
 PAGEFIND_VERSION = v1.5.2
 # REUSE tool for `make reuse-lint` (#244). No project dependency; pinned so a new release cannot
 # block the gate unannounced. On the host a throwaway container, in the claude container a venv.
@@ -292,6 +292,11 @@ twig-lint: ## Lint Twig templates
 lint-stimulus: ## Check every data-controller/data-action Stimulus reference has a JS file
 	@sh tools/lint-stimulus.sh
 
+## —— Knowledge store —————————————————————————————————————————————————————————
+.PHONY: memory-lint
+memory-lint: ## Check MEMORY.md against .claude/memory/: every line has a file, every file a line, lines <= 200 chars
+	@sh tools/memory-lint.sh
+
 .PHONY: reuse-lint
 reuse-lint: ## Check every file has an SPDX copyright + license (REUSE spec)
 	@$(REUSE) lint --lines
@@ -344,13 +349,16 @@ manual-index: ## Render manual to static HTML and build Pagefind search index
 
 ## —— Release 🚀 ————————————————————————————————————————————————————————————————
 .PHONY: release
-release: ## Bump version in the claude container (usage: make release v=2.0.0-rc.8). Writes VERSION + environment/.env, commits, tags, runs make ci.
+release: ## Bump version in the claude container (usage: make release v=2.0.0-rc.8 [security=1|0]). Writes VERSION + environment/.env, commits, tags, runs make ci.
 ifndef IN_CONTAINER
 	@echo "make release runs in the claude container (it ends with make ci). On the host: make ship v=X.Y.Z afterwards"; exit 1
 endif
 	@test -n "$(v)" || { echo "usage: make release v=X.Y.Z[-suffix]"; exit 1; }
 	@echo "$(v)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.+-]+)?$$' || { echo "ERROR: '$(v)' is not a valid SemVer string"; exit 1; }
 	@$(GIT) diff --quiet VERSION environment/.env Dockerfile Makefile compose.override.yaml || { echo "ERROR: VERSION, environment/.env or the digest files have uncommitted changes — clean working tree required"; exit 1; }
+	@# #433: after a security release the flag is never dropped silently — security=1 carries it
+	@# into the RELEASE subject, security=0 confirms the release is not one.
+	@python3 -B deploy/gitea-release.py --security-gate "$(security)"
 	@# #198: without Dependabot the base image digests move only here — every release picks up the
 	@# Debian security updates of its base images. Tags stay; a failed lookup stops the release.
 	@$(call GREEN, "Refreshing base image digests...")
@@ -360,7 +368,7 @@ endif
 	@sed -i "s/^APP_VERSION=.*/APP_VERSION=$(v)/" environment/.env
 	@$(call GREEN, "Creating commit and tag v$(v)...")
 	@$(GIT) add VERSION environment/.env Dockerfile Makefile compose.override.yaml
-	@$(GIT) commit -m "RELEASE v$(v)"
+	@$(GIT) commit -m "RELEASE v$(v)$(if $(filter 1,$(security)), (Security))"
 	@$(GIT) tag "v$(v)"
 	@$(call GREEN, "Running make ci on the release commit (includes the version consistency tests)...")
 	@$(MAKE) ci || { echo "ERROR: make ci failed on v$(v) — undo with: git tag -d v$(v) && git reset --hard HEAD~1"; exit 1; }
@@ -572,18 +580,18 @@ verify: ## Quick gate, part of make ci (no stamp): lint-yaml + lint-expressions 
 # checked would not be the commit. Same for a HEAD that moved while ci ran: the stamp goes to the
 # HEAD recorded at the start, and only if it is still HEAD and the tree was clean at both ends.
 # A clean branch that differs from $(GIT_REMOTE)/main only in agent memory carries main's code
-# unchanged — it gets secrets-lint + reuse-lint instead of the full run (memory is where a secret
+# unchanged — it gets secrets-lint + reuse-lint + memory-lint instead of the full run (memory is where a secret
 # would most likely slip in). Anything else, a dirty tree or a stale $(GIT_REMOTE)/main → full run.
 .PHONY: ci
-ci: ## Full gate (claude container): audit + asset-lint + reuse/shell/docker/md/secrets-lint + lsp-check + verify; memory-only branch: secrets + reuse; stamps .ci-ok
+ci: ## Full gate (claude container): audit + asset-lint + reuse/shell/docker/md/secrets/memory-lint + lsp-check + verify; memory-only branch: secrets + reuse + memory; stamps .ci-ok
 ifndef IN_CONTAINER
 	@echo "make ci runs in the claude container (Claude sees the result there). The host only checks its stamp: make push / make ship"; exit 1
 endif
 	@mkdir -p $(dir $(CI_START))
 	@{ $(GIT) rev-parse HEAD; [ -z "$$($(GIT) status --porcelain)" ] && echo clean || echo dirty; } > $(CI_START)
 	@if [ "$$(sed -n 2p $(CI_START))" = clean ] && $(CI_MEMORY_ONLY); then \
-		echo "ci: only .claude/memory/ and MEMORY.md differ from $(GIT_REMOTE)/main — secrets-lint + reuse-lint"; \
-		$(MAKE) secrets-lint && $(MAKE) reuse-lint; \
+		echo "ci: only .claude/memory/ and MEMORY.md differ from $(GIT_REMOTE)/main — secrets-lint + reuse-lint + memory-lint"; \
+		$(MAKE) secrets-lint && $(MAKE) reuse-lint && $(MAKE) memory-lint; \
 	else \
 		$(MAKE) ci-checks; \
 	fi
@@ -609,6 +617,7 @@ ci-checks:
 	$(MAKE) docker-lint
 	$(MAKE) md-lint
 	$(MAKE) secrets-lint
+	$(MAKE) memory-lint
 	$(MAKE) lsp-check
 	$(MAKE) verify
 

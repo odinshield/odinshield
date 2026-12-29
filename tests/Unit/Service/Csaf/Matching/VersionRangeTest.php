@@ -77,6 +77,27 @@ final class VersionRangeTest extends TestCase
         yield 'CISA date "<2026-10-19" meets an earlier date' => ['<2026-10-19', '2026-05-01', true];
         yield 'CISA date "<2026-10-19" does not meet a later date' => ['<2026-10-19', '2027-01-01', false];
         yield 'CISA "<=V6.80" meets 6.80.2' => ['<=V6.80', '6.80.2', true];
+        // #444, CERT@VDE measured 2026-12-28: vendor spellings rewritten by VersionNotation.
+        yield 'WAGO "<=FW10" meets inventory FW10' => ['<=FW10', 'FW10', true];
+        yield 'WAGO "<=FW10" does not meet inventory FW11' => ['<=FW10', 'FW11', false];
+        yield 'WAGO "FW16<=FW22" meets FW22' => ['FW16<=FW22', 'FW22', true];
+        yield 'WAGO "FW16<=FW22" does not meet FW15' => ['FW16<=FW22', 'FW15', false];
+        yield 'WAGO "FW16<FW22" meets FW22 (fix announced for a later update)' => ['FW16<FW22', '22', true];
+        yield 'WAGO "04.07.01 (70)" meets 4.7.1' => ['04.07.01 (70)', '4.7.1', true];
+        yield 'WAGO "04.07.01 (70)" does not meet 4.7.2' => ['04.07.01 (70)', '4.7.2', false];
+        yield 'WAGO "<03.10.11 (70)" meets 3.10.11 itself' => ['<03.10.11 (70)', '3.10.11', true];
+        yield 'WAGO "<03.10.11 (70)" does not meet 3.10.12' => ['<03.10.11 (70)', '3.10.12', false];
+        yield 'WAGO "FW22 Patch 1" meets FW22, not version 1' => ['FW22 Patch 1', '22', true];
+        yield 'WAGO "FW22 Patch 1" does not meet 1' => ['FW22 Patch 1', '1', false];
+        yield 'WAGO vers "<V1.0.6.S0" still meets 1.0.6' => ['vers:generic/<V1.0.6.S0', '1.0.6', true];
+        yield 'SMA "10.01.18.R" meets 10.1.18' => ['10.01.18.R', '10.1.18', true];
+        yield 'Phoenix Contact "8.8.6." meets 8.8.6' => ['8.8.6.', '8.8.6', true];
+        yield 'Phoenix Contact "8.8.6." does not meet 8.8.7' => ['8.8.6.', '8.8.7', false];
+        yield 'Phoenix Contact "FW1.30, HW 05" meets 1.30' => ['FW1.30, HW 05', '1.30', true];
+        yield 'Phoenix Contact "FW1.30, HW 05" does not meet version 5' => ['FW1.30, HW 05', '5', false];
+        yield 'Phoenix Contact "<FW 1.7.3" meets 1.7.2' => ['<FW 1.7.3', '1.7.2', true];
+        yield 'Phoenix Contact "<FW 1.7.3" does not meet 1.7.3' => ['<FW 1.7.3', '1.7.3', false];
+        yield 'WAGO "01.04.07(FW4 Basic Controller)" still reads 1.4.7' => ['01.04.07(FW4 Basic Controller)', '1.4.7', true];
         // Unbounded.
         yield 'star meets everything' => ['*', '9.9', true];
         yield 'empty meets everything' => ['', '9.9', true];
@@ -111,6 +132,8 @@ final class VersionRangeTest extends TestCase
         yield 'two versions without comparator' => ['1.2 and 1.4'];
         yield 'range word with one version' => ['versions before 3.1'];
         yield 'vers constraint without a version' => ['vers:generic/<=latest'];
+        yield 'WAGO underscores (#444: no evidence of their reading)' => ['V6_00_07'];
+        yield 'Endress+Hauser F number (#444)' => ['<= F10017'];
     }
 
     #[DataProvider('undetermined')]

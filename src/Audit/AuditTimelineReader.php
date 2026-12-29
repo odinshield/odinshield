@@ -12,6 +12,7 @@ namespace App\Audit;
 use App\Entity\AssetGroup;
 use App\Entity\AssetType;
 use App\Entity\Software;
+use App\Entity\SoftwareEolHint;
 use App\Entity\User;
 use App\Entity\UserGroup;
 use App\Entity\Vendor;
@@ -44,6 +45,7 @@ final class AuditTimelineReader
         'vulnerability' => Vulnerability::class,
         'vulnerability_occurrence' => VulnerabilityOccurrence::class,
         'software' => Software::class,
+        'software_eol_hint' => SoftwareEolHint::class,
         'asset_group' => AssetGroup::class,
         'asset_type' => AssetType::class,
         'vendor' => Vendor::class,

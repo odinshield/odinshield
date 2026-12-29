@@ -11,13 +11,17 @@ namespace App\Controller;
 
 use App\Entity\AssetGroup;
 use App\Entity\Software;
+use App\Entity\SoftwareEolHint;
 use App\Enum\MaintenanceSource;
 use App\Entity\User;
+use App\Entity\Vulnerability;
 use App\Enum\PredecessorAction;
 use App\Exception\SoftwareSuccessorAlreadyExistsException;
 use App\Form\SoftwareSuccessorType;
 use App\Repository\AssetGroupRepository;
+use App\Repository\SoftwareEolHintRepository;
 use App\Repository\SoftwareRepository;
+use App\Repository\VulnerabilityRepository;
 use App\Security\Voter\SoftwareVoter;
 use App\Service\Software\SoftwareSuccessorService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,7 +51,7 @@ final class SoftwareController extends AbstractController
     private const array ALLOWED_ASSIGNEES = ['all', 'unassigned'];
 
     #[Route(name: 'app_software_index', methods: ['GET'])]
-    public function index(Request $request, SoftwareRepository $softwareRepository): Response
+    public function index(Request $request, SoftwareRepository $softwareRepository, SoftwareEolHintRepository $eolHintRepository): Response
     {
         $params = $this->resolveListParams($request->query->all());
         $search = $params['search'];
@@ -73,6 +77,7 @@ final class SoftwareController extends AbstractController
         return $this->render('software/index.html.twig', [
             'software' => $paginator,
             'vuln_stats' => $vulnStats,
+            'with_eol_hint' => $eolHintRepository->softwareIdsWithOpenHint($softwareIds),
             'without_asset_group' => array_flip($softwareRepository->findImportWithoutAssetGroupIds($softwareIds)),
             'search' => $search,
             'page' => $page,
@@ -167,10 +172,13 @@ final class SoftwareController extends AbstractController
     public function modal(
         #[MapEntity(mapping: ['uuid' => 'uuid'])] Software $software,
         SoftwareRepository $softwareRepository,
+        SoftwareEolHintRepository $eolHintRepository,
+        VulnerabilityRepository $vulnerabilityRepository,
     ): Response {
         return $this->render('software/_detail.html.twig', [
             'software' => $software,
             'successors' => $softwareRepository->findBy(['predecessor' => $software], ['version' => 'ASC']),
+            'eol_hints' => $this->openEolHints($software, $eolHintRepository, $vulnerabilityRepository),
         ]);
     }
 
@@ -180,14 +188,53 @@ final class SoftwareController extends AbstractController
         Request $request,
         #[MapEntity(mapping: ['uuid' => 'uuid'])] Software $software,
         SoftwareRepository $softwareRepository,
+        SoftwareEolHintRepository $eolHintRepository,
+        VulnerabilityRepository $vulnerabilityRepository,
     ): Response {
         $returnParams = $this->resolveListParams($request->query->all());
 
         return $this->render('software/show.html.twig', [
             'software' => $software,
             'successors' => $softwareRepository->findBy(['predecessor' => $software], ['version' => 'ASC']),
+            'eol_hints' => $this->openEolHints($software, $eolHintRepository, $vulnerabilityRepository),
             'return_params' => $returnParams,
         ]);
+    }
+
+    /**
+     * #415: a human decides that a "possibly no more security updates" hint does not apply. The
+     * reason is required — it is what the next reader of the audit trail needs. A dismissed hint
+     * never comes back from the import.
+     */
+    #[Route('/{uuid}/eol-hint/{hint}/dismiss', name: 'app_software_eol_hint_dismiss', requirements: ['uuid' => Requirement::UUID_V7, 'hint' => Requirement::UUID_V7], methods: ['POST'])]
+    #[IsGranted(SoftwareVoter::MODIFY, subject: 'software')]
+    public function dismissEolHint(
+        Request $request,
+        #[MapEntity(mapping: ['uuid' => 'uuid'])] Software $software,
+        #[MapEntity(mapping: ['hint' => 'uuid'])] SoftwareEolHint $hint,
+        EntityManagerInterface $entityManager,
+    ): Response {
+        if ($hint->getSoftware()->getId() !== $software->getId()) {
+            throw $this->createNotFoundException();
+        }
+        if (!$this->isCsrfTokenValid('eol-hint-dismiss'.$hint->getUuid(), $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $returnParams = $this->resolveListParams($request->getPayload()->all());
+
+        $reason = trim($request->getPayload()->getString('reason'));
+        if ('' === $reason) {
+            $this->addFlash('warning', 'software.eol_hint.flash.reason_required');
+
+            return $this->redirectToRoute('app_software_show', ['uuid' => $software->getUuid()] + $returnParams);
+        }
+        if ($hint->isOpen()) {
+            $hint->dismiss($reason);
+            $entityManager->flush();
+        }
+        $this->addFlash('success', 'software.eol_hint.flash.dismissed');
+
+        return $this->redirectToRoute('app_software_show', ['uuid' => $software->getUuid()] + $returnParams);
     }
 
     #[Route('/{uuid}/edit', name: 'app_software_edit', requirements: ['uuid' => Requirement::UUID_V7], methods: ['GET'])]
@@ -341,6 +388,27 @@ final class SoftwareController extends AbstractController
         $draft->setAliases($source->getAliases());
 
         return $draft;
+    }
+
+    /**
+     * #415: open hints with the vulnerability their document created, if any — the template links
+     * it only when the viewer may open it.
+     *
+     * @return list<array{hint: SoftwareEolHint, vulnerability: Vulnerability|null}>
+     */
+    private function openEolHints(Software $software, SoftwareEolHintRepository $eolHintRepository, VulnerabilityRepository $vulnerabilityRepository): array
+    {
+        if (null !== $software->getEolDate()) {
+            return [];
+        }
+
+        return array_map(
+            static fn (SoftwareEolHint $hint): array => [
+                'hint' => $hint,
+                'vulnerability' => $vulnerabilityRepository->findOneByCsafDocument($hint->getProviderKey(), $hint->getDocumentId()),
+            ],
+            $eolHintRepository->findOpenFor($software),
+        );
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Enum\CsafProviderStatus;
 use App\Repository\CsafDocumentRecordRepository;
 use App\Repository\CsafProviderStateRepository;
 use App\Import\ImportStatusProvider;
+use App\Service\Csaf\CsafSourceCatalog;
 use App\Service\Csaf\Ledger\DocumentLedger;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\Argument;
@@ -66,7 +67,7 @@ final class CsafProviderCommands
             return Command::SUCCESS;
         }
 
-        $state = new CsafProviderState($key, $name, $metadataUrl);
+        $state = (new CsafProviderState($key, $name, $metadataUrl))->setSource(CsafSourceCatalog::MANUAL);
         $this->em->persist($state);
         $this->em->flush();
 
@@ -100,6 +101,7 @@ final class CsafProviderCommands
             $rows[] = [
                 $source->key,
                 $source->displayName,
+                $source->originName ?? $source->origin ?? '-',
                 $source->status->label().($source->readsNothing ? ' (reads nothing!)' : ''),
                 $source->lastFetchedAt?->format('Y-m-d H:i') ?? '-',
                 $source->consecutiveFailures,
@@ -114,7 +116,7 @@ final class CsafProviderCommands
 
         $days = DocumentLedger::RECENT_DAYS;
         $io->table(
-            ['Key', 'Name', 'Status', 'Last run', 'Failures', 'Imported', \sprintf('Listed %dd', $days), \sprintf('Read %dd', $days), 'Pending', 'Failing', 'Given up'],
+            ['Key', 'Name', 'Source', 'Status', 'Last run', 'Failures', 'Imported', \sprintf('Listed %dd', $days), \sprintf('Read %dd', $days), 'Pending', 'Failing', 'Given up'],
             $rows,
         );
         if ($readsNothing) {

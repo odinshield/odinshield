@@ -26,6 +26,7 @@ use App\Service\Csaf\Fetcher\ProviderMetadataFetcher;
 use App\Service\Csaf\Fetcher\RolieFeedReader;
 use App\Service\Csaf\Ledger\DocumentLedger;
 use App\Service\Csaf\Parser\CsafDocumentParser;
+use App\Service\Csaf\Signature\DocumentHashVerifier;
 use App\Service\Csaf\Signature\OpenPgpKeyring;
 use App\Service\Csaf\Signature\OpenPgpSignatureVerifier;
 use App\Service\Csaf\Signature\SignatureVerdict;
@@ -73,10 +74,7 @@ final readonly class CsafImportRunner
         private HttpClientInterface $httpClient,
         private ManagerRegistry $registry,
         private LoggerInterface $logger,
-        #[Autowire('%app.csaf.bsi_provider_metadata_url%')]
-        private string $bsiProviderMetadataUrl,
-        #[Autowire('%app.csaf.bsi_aggregator_url%')]
-        private string $bsiAggregatorUrl,
+        private CsafSourceCatalog $sources,
         #[Autowire('%app.csaf.ledger_retention_days%')]
         private int $ledgerRetentionDays,
         #[Autowire('%app.csaf.max_document_attempts%')]
@@ -99,6 +97,8 @@ final readonly class CsafImportRunner
         #[Autowire('%app.csaf.verify_signatures%')]
         private bool $verifySignatures = false,
         private ?OpenPgpSignatureVerifier $signatureVerifier = null,
+        /** #446: shared with the probe; null (hand-built test runners) = built from the runner's client. */
+        private ?DocumentHashVerifier $hashVerifier = null,
     ) {
     }
 
@@ -110,12 +110,16 @@ final readonly class CsafImportRunner
     public function runAll(): array
     {
         $this->raiseMemoryLimitIfNeeded();
-        $this->ensureBsiBootstrap();
+        $this->ensureDirectProviders();
 
-        try {
-            $this->aggregatorExpander->expand($this->bsiAggregatorUrl);
-        } catch (CsafFetchException|CsafParseException $e) {
-            $this->logger->warning('CSAF aggregator expansion failed', ['error' => $e->getMessage()]);
+        // #414: every configured aggregator, each on its own — one that is down does not keep the
+        // others from registering.
+        foreach ($this->sources->aggregators() as $aggregator) {
+            try {
+                $this->aggregatorExpander->expand($aggregator['url'], $aggregator['source'], $aggregator['registerDisabled']);
+            } catch (CsafFetchException|CsafParseException $e) {
+                $this->logger->warning('CSAF aggregator expansion failed', ['source' => $aggregator['source'], 'url' => $aggregator['url'], 'error' => $e->getMessage()]);
+            }
         }
 
         $providerKeys = array_map(
@@ -680,14 +684,6 @@ final readonly class CsafImportRunner
         try {
             $advisory = $this->parser->parse($state->getProviderKey(), $state->getDisplayName(), $payload, $documentUrl);
         } catch (CsafParseException $e) {
-            if (CsafDocumentParser::SKIP_NON_FINAL === $e->getCode()) {
-                $this->logger->info('CSAF document skipped (not final)', [
-                    'providerKey' => $state->getProviderKey(),
-                    'url' => $documentUrl,
-                ]);
-
-                return $none;
-            }
             $this->logger->warning('CSAF document parse failed', [
                 'providerKey' => $state->getProviderKey(),
                 'url' => $documentUrl,
@@ -695,6 +691,19 @@ final readonly class CsafImportRunner
             ]);
 
             return ['error' => 'Parse failed: '.$e->getMessage()] + $none;
+        }
+
+        // #443: only a draft is skipped — `interim` is published (CSAF 2.0 §3.2.1.12.5). The record
+        // keeps no doc id/version, so a later version under a new stamp is read in full and not
+        // taken for a rebuild (#355).
+        if (!$advisory->status->isPublished()) {
+            $this->logger->info('CSAF document skipped (draft)', [
+                'providerKey' => $state->getProviderKey(),
+                'url' => $documentUrl,
+                'status' => $advisory->status->value,
+            ]);
+
+            return $none;
         }
 
         $parsed = [
@@ -737,40 +746,21 @@ final readonly class CsafImportRunner
     }
 
     /**
-     * #358: the document against the hash file next to it (CSAF 2.0 requirement 18: the URL plus
-     * `.sha512`, else `.sha256`). True = matches, false = differs, null = no hash file readable
-     * (not required of every provider; a failing hash request is no document failure). Measured
-     * 2026-11-30: all 11 providers publish `.sha512` (Red Hat only `.sha256`), all matched.
+     * #358: true = matches, false = differs (logged), null = no hash file readable — see
+     * DocumentHashVerifier.
      */
     private function hashMatches(CsafProviderState $state, string $documentUrl, string $payload): ?bool
     {
-        foreach (['sha512', 'sha256'] as $algorithm) {
-            try {
-                $response = $this->httpClient->request('GET', $documentUrl.'.'.$algorithm, ['timeout' => $this->httpTimeoutSeconds]);
-                if (200 !== $response->getStatusCode()) {
-                    continue;
-                }
-                // "<hex>  <file name>" (sha512sum format) or the bare hex digest.
-                $expected = strtolower((string) strtok(trim($response->getContent()), " \t\r\n"));
-            } catch (HttpExceptionInterface) {
-                continue;
-            }
-            if (1 !== preg_match('/^[0-9a-f]+$/', $expected) || \strlen($expected) !== \strlen(hash($algorithm, ''))) {
-                continue;
-            }
-            if (hash_equals($expected, hash($algorithm, $payload))) {
-                return true;
-            }
+        $verdict = ($this->hashVerifier ?? new DocumentHashVerifier($this->httpClient, $this->httpTimeoutSeconds))->verify($documentUrl, $payload);
+        if (false === $verdict['matches']) {
             $this->logger->warning('CSAF document does not match its published hash — imported anyway, check the provider', [
                 'providerKey' => $state->getProviderKey(),
                 'url' => $documentUrl,
-                'algorithm' => $algorithm,
+                'algorithm' => $verdict['algorithm'],
             ]);
-
-            return false;
         }
 
-        return null;
+        return $verdict['matches'];
     }
 
     private function handleProviderFailure(CsafProviderState $state, \Throwable $e): void
@@ -872,18 +862,25 @@ final readonly class CsafImportRunner
         };
     }
 
-    private function ensureBsiBootstrap(): void
+    /**
+     * The providers `app.csaf.direct_providers` names (the BSI's own feed), registered when missing.
+     * An existing row keeps everything but a missing `source` (rows from before #414).
+     */
+    private function ensureDirectProviders(): void
     {
-        $existing = $this->stateRepository->find('bsi_wid');
-        if (null !== $existing) {
-            return;
+        $changed = false;
+        foreach ($this->sources->directProviders() as $provider) {
+            $existing = $this->stateRepository->find($provider['key']);
+            if (null === $existing) {
+                $this->em()->persist((new CsafProviderState($provider['key'], $provider['name'], $provider['url']))->setSource($provider['source']));
+                $changed = true;
+            } elseif (null === $existing->getSource()) {
+                $existing->setSource($provider['source']);
+                $changed = true;
+            }
         }
-        $state = new CsafProviderState(
-            'bsi_wid',
-            'BSI Warn- und Informationsdienst',
-            $this->bsiProviderMetadataUrl,
-        );
-        $this->em()->persist($state);
-        $this->em()->flush();
+        if ($changed) {
+            $this->em()->flush();
+        }
     }
 }

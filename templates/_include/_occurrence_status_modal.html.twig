@@ -11,7 +11,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"
                         aria-label="{{ 'common.close'|trans }}"></button>
             </div>
-            <div class="modal-body" data-occurrence-status-modal-target="body"></div>
+            {# #386: the id lets an invalid submit re-render the form in place (turbo-stream update). #}
+            <div class="modal-body" id="occurrenceStatusModalBody" data-occurrence-status-modal-target="body"></div>
         </div>
     </div>
 </div>
